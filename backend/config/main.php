@@ -19,6 +19,11 @@ return [
             'class' => 'izyue\admin\Module',
 //            'layout' => 'left-menu',
             'layout' => '@app/views/layouts/main.php',
+            'controllerMap' => [
+                'log' => [
+                    'class' => 'backend\controllers\AdminLogController',
+                ],
+            ],
         ],
         'agent' => [
             'class' => 'backend\modules\agent\Module',

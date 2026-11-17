@@ -3,10 +3,12 @@
 namespace backend\modules\forum\controllers;
 
 use backend\controllers\BaseController;
+use backend\components\AdminRequestLogPolicy;
 use backend\service\NumberMonitorService;
 use common\models\AdminModel;
 use common\service\lottery\CommonLotteryService;
 use common\service\numberMonitor\NumberSchemeParser;
+use izyue\admin\models\Log as AdminRequestLog;
 use Yii;
 use yii\helpers\StringHelper;
 use yii\filters\VerbFilter;
@@ -16,6 +18,26 @@ use yii\web\UploadedFile;
 
 class NumberMonitorController extends BaseController
 {
+    public function afterAction($action, $result)
+    {
+        $result = parent::afterAction($action, $result);
+        $actionId = (string)$action->id;
+        if (!AdminRequestLogPolicy::shouldCaptureNumberMonitorAction($actionId) || Yii::$app->user->isGuest) {
+            return $result;
+        }
+
+        try {
+            $sampleKey = AdminRequestLogPolicy::sampleCacheKey((int)$this->_user_id, $actionId);
+            if ($sampleKey === null || Yii::$app->cache->add($sampleKey, 1, AdminRequestLogPolicy::ASYNC_SAMPLE_SECONDS)) {
+                AdminRequestLog::addLog($action);
+            }
+        } catch (\Throwable $exception) {
+            Yii::warning('号码监控访问日志写入失败：' . $exception->getMessage(), 'admin-log');
+        }
+
+        return $result;
+    }
+
     public function allowAction()
     {
         return ['index', 'data', 'scheme', 'history', 'save-history-retention', 'preview', 'create', 'create-folder-scheme', 'toggle', 'clear', 'delete-scheme'];
