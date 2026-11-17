@@ -124,6 +124,9 @@ $controller = (new ReflectionClass(NumberMonitorController::class))->newInstance
 $roleCheck = new ReflectionMethod(NumberMonitorController::class, 'isSuperAdmin');
 $visibleOwner = new ReflectionMethod(NumberMonitorController::class, 'visibleOwnerUid');
 $ownerCheck = new ReflectionMethod(NumberMonitorController::class, 'readOwnerUid');
+foreach ([$roleCheck, $visibleOwner, $ownerCheck] as $method) {
+    $method->setAccessible(true);
+}
 $admin = new AdminModel();
 $admin->id = 1;
 $admin->user_type = AdminModel::USER_TYPE_SUPER_ADMIN;
