@@ -428,7 +428,7 @@ class NumberMonitorService
                 'next_before_id' => 0, 'records' => []];
         }
 
-        $drawQuery = SscKjData::find()->select(['id', 'qihao', 'code_4n_str'])
+        $drawQuery = SscKjData::find()->select(['id', 'qihao', 'code_4n_str', 'created_at'])
             ->where(['lottery_type' => (int)$scheme['lottery_type']])
             ->andWhere(['>', 'id', (int)$scheme['started_draw_id']])
             ->andWhere(['<=', 'id', (int)$scheme['last_draw_id']]);
@@ -471,6 +471,7 @@ class NumberMonitorService
             $records[] = [
                 'id' => (int)$draw['id'],
                 'qihao' => (string)$draw['qihao'],
+                'created_at' => (int)($draw['created_at'] ?? 0),
                 'code' => $validCode ? $code : '',
                 'status' => $validCode ? ($hit ? NumberMonitorScheme::STATUS_HIT : NumberMonitorScheme::STATUS_MISS) : 0,
             ];

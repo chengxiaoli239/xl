@@ -46,7 +46,7 @@ $db->createCommand('CREATE TABLE lt_number_monitor_schemes (id INTEGER PRIMARY K
 $db->createCommand('CREATE TABLE lt_number_monitor_patterns (id INTEGER PRIMARY KEY, scheme_id INTEGER NOT NULL,
     pattern TEXT NOT NULL, occurrence_count INTEGER NOT NULL DEFAULT 1)')->execute();
 $db->createCommand('CREATE TABLE lt_ssc_kj_data (id INTEGER PRIMARY KEY, lottery_type INTEGER NOT NULL,
-    qihao TEXT NOT NULL, code_4n_str TEXT NOT NULL)')->execute();
+    qihao TEXT NOT NULL, code_4n_str TEXT NOT NULL, created_at INTEGER NOT NULL DEFAULT 0)')->execute();
 
 $db->createCommand()->insert('{{%number_monitor_files}}', ['id' => 1, 'uid' => 123])->execute();
 $db->createCommand()->batchInsert('{{%admin}}', ['id', 'username'], [
@@ -71,13 +71,13 @@ $db->createCommand()->batchInsert('{{%number_monitor_patterns}}', ['id', 'scheme
     [1, 10, '1234'], [2, 10, '12XX'], [3, 12, '5678'],
 ])->execute();
 
-$drawRows = [[1, 8, '1001', '9,9,9,9']];
+$drawRows = [[1, 8, '1001', '9,9,9,9', 1700000001]];
 for ($id = 2; $id <= 55; $id++) {
     $code = $id === 53 ? '1,2,9,9' : ($id === 54 ? '9,9,1,1' : '1,2,3,4');
-    $drawRows[] = [$id, 8, (string)(1000 + $id), $code];
+    $drawRows[] = [$id, 8, (string)(1000 + $id), $code, 1700000000 + $id];
 }
 $db->createCommand()->batchInsert('{{%ssc_kj_data}}',
-    ['id', 'lottery_type', 'qihao', 'code_4n_str'], $drawRows)->execute();
+    ['id', 'lottery_type', 'qihao', 'code_4n_str', 'created_at'], $drawRows)->execute();
 
 $page = NumberMonitorService::schemeHistory(123, 10);
 checkHistory(count($page['records']) === 50 && $page['has_more'] === true,
@@ -85,6 +85,9 @@ checkHistory(count($page['records']) === 50 && $page['has_more'] === true,
 checkHistory($page['records'][0]['id'] === 54 && $page['records'][0]['status'] === 2
     && $page['records'][1]['id'] === 53 && $page['records'][1]['status'] === 1,
     'recent hit and miss results do not match monitoring rules');
+checkHistory($page['records'][0]['created_at'] === 1700000054
+    && $page['records'][1]['created_at'] === 1700000053,
+    'history records did not return the corresponding draw timestamps');
 checkHistory($page['next_before_id'] === 5, 'history cursor is incorrect');
 $older = NumberMonitorService::schemeHistory(123, 10, $page['next_before_id']);
 checkHistory(count($older['records']) === 3 && $older['records'][2]['id'] === 2
