@@ -408,6 +408,35 @@ html[data-xl-theme="dark"] body.xl-admin-shell .number-monitor.nm-color-red-blac
 .nm-owner-card b{color:var(--nm-teal);font-weight:600}
 @media(max-width:760px){.nm-heading{flex-wrap:wrap}.nm-owner-select{order:3;flex:0 0 100%;margin-left:0}.nm-owner-select select{width:100%}.nm-board.nm-owner-overview{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .nm-readonly .nm-scheme-menu-trigger{display:none}
+/* Align the monitor workspace with the shared admin shell. */
+body.xl-admin-shell.nm-page-shell #main-content{padding-top:0}
+body.xl-admin-shell .number-monitor,
+html[data-xl-theme="dark"] body.xl-admin-shell .number-monitor{
+    --nm-ink:var(--xl-text);--nm-muted:var(--xl-muted);--nm-line:var(--xl-border);
+    --nm-paper:var(--xl-surface);--nm-ground:var(--xl-page);--nm-teal:var(--xl-accent);
+    min-height:100%;padding:0 8px 18px;background:var(--xl-page);border-radius:0;
+}
+body.xl-admin-shell .nm-heading,
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-heading{
+    top:0;min-height:64px;margin-bottom:8px;padding:10px 220px 10px 12px;
+    border-color:var(--xl-border);border-top:0;border-radius:0 0 12px 12px;
+    background:var(--xl-header);box-shadow:0 3px 12px var(--xl-shadow);
+}
+body.xl-admin-shell .nm-import-panel,
+body.xl-admin-shell .nm-draws,
+body.xl-admin-shell .nm-file-column{
+    border-color:var(--xl-border);background:var(--xl-surface);
+    box-shadow:0 3px 12px var(--xl-shadow);
+}
+body.xl-admin-shell .nm-file-top{background:var(--xl-header)}
+@media(max-width:1100px){body.xl-admin-shell .nm-heading{flex-wrap:wrap}}
+@media(max-width:760px){
+    body.xl-admin-shell .number-monitor{padding:0 8px 16px}
+    body.xl-admin-shell .nm-heading,
+    html[data-xl-theme="dark"] body.xl-admin-shell .nm-heading{
+        min-height:118px;padding:62px 8px 8px;border-radius:0 0 10px 10px;
+    }
+}
 </style>
 
 <script>

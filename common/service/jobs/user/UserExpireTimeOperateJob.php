@@ -1,8 +1,9 @@
 <?php
 namespace common\service\jobs\user;
 
-use backend\service\UserService;
+use backend\service\AccountExpiryService;
 use common\service\jobs\CommonJob;
+use Yii;
 
 class UserExpireTimeOperateJob extends CommonJob {
 
@@ -16,16 +17,12 @@ class UserExpireTimeOperateJob extends CommonJob {
     }
 
     public static function handle($params){
-
-        try {
-            $userId = $params['user_id'];
-
-            UserService::updateUserStatus($userId, $status=1);
-        }catch (\Exception $e){
-            return $e->getMessage();
+        $closed = AccountExpiryService::expireUser((int)($params['user_id'] ?? 0));
+        if ($closed > 0) {
+            Yii::$app->cache->delete('user_getAuthAccessTokens');
         }
 
-        return true;
+        return $closed;
     }
 
 }

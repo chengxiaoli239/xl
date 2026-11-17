@@ -22,7 +22,6 @@ use backend\service\PlanProfitStatGroupService;
 use common\service\CommonService;
 use common\models\AdminModel;
 use common\service\jobs\plan\UserPlanBetJob;
-use common\service\jobs\user\UserExpireTimeOperateJob;
 use common\service\ssc\filterCode\FenLiShu;
 use common\service\ssc\QihaoService;
 use common\tools\Tool_Common;
@@ -119,14 +118,12 @@ class UserSysPlansController extends BaseController
         $myTzTypes = UserSysPlansService::getMyTzTypes($this->_user_id, $lottery_type);
         $tipTxt = '';
 
-        $TzSystemsUsers = TzSystemsUsers::findOne(['uid'=>$this->_user_id]);
-        $mkey = 'user_expire_time_x3_'.$this->_user_id;
+        $TzSystemsUsers = TzSystemsUsers::find()
+            ->where(['uid' => $this->_user_id, 'status' => 1])
+            ->andWhere(['>', 'expire_time', 0])
+            ->orderBy(['expire_time' => SORT_ASC])
+            ->one();
         if(!empty($TzSystemsUsers) && $TzSystemsUsers->uid != 1 and $TzSystemsUsers->expire_time<(time()+1800)){
-            $num = commonRedis()->incr($mkey);
-            if($num<2){
-                push_queue(UserExpireTimeOperateJob::class, ['user_id'=>$this->_user_id, 'business_id'=>$this->_user_id, 'queue_delay_time'=>1800]);
-                commonRedis()->expire($mkey, 3600*2);
-            }
             $tipTxt = "<div >你账号即将过期，为了不影响使用，请提前续费[".date('Y-m-d H:i', $TzSystemsUsers->expire_time)."]</font></div>";
         }
 

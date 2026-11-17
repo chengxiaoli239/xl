@@ -1,6 +1,7 @@
 <?php
 namespace console\modules\user\controllers;
 
+use backend\service\AccountExpiryService;
 use backend\service\statics\statics_3d\Statics3dUserDataService;
 use common\service\index\CrontabIndexService;
 use common\service\thirdD\ReplyService;
@@ -20,6 +21,19 @@ class IndexController extends Controller
     public function actionAutoLogin(): int
     {
         CrontabIndexService::autoLogin();
+
+        return ExitCode::OK;
+    }
+
+    /**
+     * Run independently of page visits and the betting queue.
+     */
+    public function actionExpireAccounts(): int
+    {
+        $result = AccountExpiryService::expireDueAccounts();
+        if ($result['closed'] > 0) {
+            $this->stdout('Closed ' . $result['closed'] . " expired account(s).\n");
+        }
 
         return ExitCode::OK;
     }

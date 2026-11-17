@@ -10,5 +10,6 @@ PHP_BIN=/www/server/php/74/bin/php
 */1 * * * * flock -xn /tmp/xl-grab-kj-data.lock -c "cd $APP_ROOT && $PHP_BIN yii data/index/grab-kj-data" >> /www/log/lottery_xl/cron-grab-kj-data.log 2>&1
 */1 * * * * flock -xn /tmp/xl-run-lottery.lock -c "cd $APP_ROOT && $PHP_BIN yii data/index/run-lottery" >> /www/log/lottery_xl/cron-run-lottery.log 2>&1
 */1 * * * * flock -xn /tmp/xl-user-auto-login.lock -c "cd $APP_ROOT && $PHP_BIN yii user/index/auto-login" >> /www/log/lottery_xl/cron-user-auto-login.log 2>&1
+*/1 * * * * flock -xn /tmp/xl-expire-accounts.lock -c "cd $APP_ROOT && $PHP_BIN yii user/index/expire-accounts" >> /www/log/lottery_xl/cron-expire-accounts.log 2>&1
 */5 * * * * flock -xn /tmp/xl-syn-balance.lock -c "cd $APP_ROOT && $PHP_BIN yii data/index/syn-balance" >> /www/log/lottery_xl/cron-syn-balance.log 2>&1
 */5 * * * * flock -xn /tmp/xl-cache-proxy-ip.lock -c "cd $APP_ROOT && $PHP_BIN yii data/index/cache-proxy-ip" >> /www/log/lottery_xl/cron-cache-proxy-ip.log 2>&1
