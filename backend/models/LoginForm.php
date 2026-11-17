@@ -1,6 +1,7 @@
 <?php
 namespace backend\models;
 
+use backend\service\AccountExpiryService;
 use common\models\AdminModel;
 use Yii;
 use yii\base\Model;
@@ -82,7 +83,12 @@ class LoginForm extends Model
     protected function getUser()
     {
         if ($this->_user === null) {
-            $this->_user = AdminModel::findByUsername($this->username);
+            $user = AdminModel::findByUsername($this->username);
+            if ($user !== null) {
+                AccountExpiryService::expireUser((int)$user->id);
+                $user = AdminModel::findByUsername($this->username);
+            }
+            $this->_user = $user;
         }
 
         return $this->_user;

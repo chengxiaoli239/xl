@@ -7,6 +7,7 @@ require dirname(__DIR__) . '/vendor/yiisoft/yii2/Yii.php';
 require dirname(__DIR__) . '/common/config/bootstrap.php';
 
 use backend\service\AccountExpiryService;
+use backend\models\LoginForm;
 use common\models\AdminModel;
 use common\service\jobs\user\UserExpireTimeOperateJob;
 
@@ -39,23 +40,37 @@ $db->createCommand('CREATE TABLE lt_tz_systems_users (id INTEGER PRIMARY KEY, ui
 $db->createCommand()->batchInsert('{{%admin}}', ['id', 'username', 'user_type', 'status'], [
     [1, 'admin', 0, 10], [85, 'expired', 1, 10], [86, 'renewed', 1, 10],
     [87, 'mixed', 1, 10], [88, 'unlimited', 1, 10], [89, 'already-disabled', 1, 1],
-    [90, 'two-expired', 1, 10],
+    [90, 'two-expired', 1, 10], [91, 'closed-account-active-login', 1, 10],
+    [92, 'login-stale-expired', 1, 10], [93, 'no-account', 1, 10],
 ])->execute();
 $db->createCommand()->batchInsert('{{%tz_systems_users}}',
     ['id', 'uid', 'status', 'expire_time'], [
         [1, 1, 1, 100], [100, 85, 1, 100], [101, 86, 1, time() + 1000],
         [102, 87, 1, 100], [103, 87, 1, 1000], [104, 88, 1, 100],
         [105, 88, 1, 0], [106, 89, 1, 100], [107, 90, 1, 100],
-        [108, 90, 1, 100],
+        [108, 90, 1, 100], [109, 91, 0, 100], [110, 92, 0, 100],
     ])->execute();
 
 $app->cache->set('user_getAuthAccessTokens', ['old-token']);
+$loginForm = new LoginForm();
+$loginForm->username = 'login-stale-expired';
+$getUser = new ReflectionMethod(LoginForm::class, 'getUser');
+$getUser->setAccessible(true);
+checkExpiry($getUser->invoke($loginForm) === null && AdminModel::findIdentity(92) === null,
+    'login lookup allowed an account with a closed expired betting record');
+$noAccountLogin = new LoginForm();
+$noAccountLogin->username = 'no-account';
+checkExpiry($getUser->invoke($noAccountLogin) !== null && AdminModel::findIdentity(93) !== null,
+    'login lookup disabled a user without an expired betting account');
 $result = AccountExpiryService::expireDueAccounts(2, 500);
 checkExpiry($result['closed'] === 6, 'expired accounts were not closed exactly once');
+checkExpiry($result['disabled'] === 3, 'expired-only users were not disabled');
 checkExpiry($app->cache->get('user_getAuthAccessTokens') === false,
     'cached account tokens were not invalidated');
 checkExpiry(AdminModel::findByUsername('expired') === null
     && AdminModel::findIdentity(85) === null, 'expired user can still log in');
+checkExpiry(AdminModel::findIdentity(91) === null,
+    'an already-closed expired account left its admin login active');
 checkExpiry(AdminModel::findByUsername('renewed') !== null
     && AdminModel::findByUsername('mixed') !== null
     && AdminModel::findByUsername('unlimited') !== null,
@@ -65,7 +80,8 @@ checkExpiry((int)$db->createCommand('SELECT status FROM lt_tz_systems_users WHER
     'another valid account was closed');
 checkExpiry((int)$db->createCommand('SELECT status FROM lt_tz_systems_users WHERE id = 1')->queryScalar() === 1,
     'super administrator account was closed');
-checkExpiry(AccountExpiryService::expireDueAccounts(1, 500)['closed'] === 0,
+checkExpiry(AccountExpiryService::expireDueAccounts(1, 500)['closed'] === 0
+    && AccountExpiryService::expireDueAccounts(1, 500)['disabled'] === 0,
     'repeat sweep changed already closed accounts');
 checkExpiry(UserExpireTimeOperateJob::handle(['user_id' => 86]) === 0
     && AdminModel::findByUsername('renewed') !== null,
