@@ -18,7 +18,7 @@ class NumberMonitorController extends BaseController
 {
     public function allowAction()
     {
-        return ['index', 'data', 'scheme', 'history', 'preview', 'create', 'create-folder-scheme', 'toggle', 'clear', 'delete-scheme'];
+        return ['index', 'data', 'scheme', 'history', 'save-history-retention', 'preview', 'create', 'create-folder-scheme', 'toggle', 'clear', 'delete-scheme'];
     }
 
     public function behaviors()
@@ -30,6 +30,7 @@ class NumberMonitorController extends BaseController
                     'data' => ['GET'],
                     'scheme' => ['GET'],
                     'history' => ['GET'],
+                    'save-history-retention' => ['POST'],
                     'preview' => ['POST'],
                     'create' => ['POST'],
                     'create-folder-scheme' => ['POST'],
@@ -68,6 +69,7 @@ class NumberMonitorController extends BaseController
             'lotteryType' => $lotteryType,
             'lotteryTypes' => NumberMonitorService::lotteryTypeOptions(),
             'dashboard' => $dashboard,
+            'historyRetentionDays' => NumberMonitorService::historyRetentionDays(),
             'isSuperAdmin' => $isSuperAdmin,
             'ownerUid' => $ownerUid,
             'ownUid' => (int)$this->_user_id,
@@ -121,6 +123,23 @@ class NumberMonitorController extends BaseController
                     (int)$before_id
                 ),
             ]);
+        } catch (\Throwable $exception) {
+            return $this->errorResponse($exception);
+        }
+    }
+
+    public function actionSaveHistoryRetention()
+    {
+        if (!$this->isSuperAdmin()) {
+            throw new ForbiddenHttpException('仅超级管理员可修改号码监控历史留存设置');
+        }
+        $value = Yii::$app->request->post('days', '');
+        if (!is_scalar($value) || !preg_match('/^[0-9]+$/', (string)$value)) {
+            return $this->jsonResponse(['success' => false, 'message' => '请输入有效的留存天数'], 422);
+        }
+        try {
+            $days = NumberMonitorService::setHistoryRetentionDays((int)$value);
+            return $this->jsonResponse(['success' => true, 'retention_days' => $days]);
         } catch (\Throwable $exception) {
             return $this->errorResponse($exception);
         }

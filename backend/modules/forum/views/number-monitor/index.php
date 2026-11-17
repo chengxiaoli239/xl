@@ -9,6 +9,7 @@ use yii\helpers\Url;
 /* @var $lotteryTypes array */
 /* @var $dashboard array */
 /* @var $isSuperAdmin bool */
+/* @var $historyRetentionDays int */
 /* @var $ownerUid int */
 /* @var $ownUid int */
 /* @var $csrfToken string */
@@ -25,6 +26,7 @@ $stateJson = Json::htmlEncode($dashboard);
          data-data-url="<?= Html::encode(Url::to(['/forum/number-monitor/data'])) ?>"
          data-scheme-url="<?= Html::encode(Url::to(['/forum/number-monitor/scheme'])) ?>"
          data-history-url="<?= Html::encode(Url::to(['/forum/number-monitor/history'])) ?>"
+         data-save-history-retention-url="<?= Html::encode(Url::to(['/forum/number-monitor/save-history-retention'])) ?>"
          data-preview-url="<?= Html::encode(Url::to(['/forum/number-monitor/preview'])) ?>"
          data-create-url="<?= Html::encode(Url::to(['/forum/number-monitor/create'])) ?>"
          data-create-folder-url="<?= Html::encode(Url::to(['/forum/number-monitor/create-folder-scheme'])) ?>"
@@ -108,6 +110,16 @@ $stateJson = Json::htmlEncode($dashboard);
                     <span id="nm-sync-state" class="nm-sync-state">实时同步中</span>
                 </div>
             </div>
+            <?php if ($isSuperAdmin): ?>
+                <div class="nm-retention-setting">
+                    <label for="nm-history-retention-days">历史可查看</label>
+                    <input type="number" id="nm-history-retention-days" min="1" max="3650" step="1" value="<?= (int)$historyRetentionDays ?>">
+                    <span>天</span>
+                    <button type="button" id="nm-save-history-retention">保存</button>
+                    <small>超出范围的号码监控历史不再显示</small>
+                    <span id="nm-retention-feedback" role="status" aria-live="polite"></span>
+                </div>
+            <?php endif; ?>
             <div class="nm-board-viewport">
                 <div class="nm-board" id="nm-board" aria-live="polite"></div>
             </div>
@@ -212,6 +224,13 @@ $stateJson = Json::htmlEncode($dashboard);
 .nm-scheme-patterns{min-height:0}
 .nm-scheme-patterns.nm-history-list{display:block}
 .nm-scheme-panel.nm-history-mode{width:min(540px,100%);height:min(74vh,700px)}
+.nm-retention-setting{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:0 1px 8px;padding:7px 10px;border:1px solid var(--nm-line);border-radius:7px;background:var(--nm-paper);color:var(--nm-ink);font-size:11px}
+.nm-retention-setting input{width:72px;height:28px;border:1px solid var(--nm-line);border-radius:5px;background:var(--nm-paper);color:var(--nm-ink);padding:0 7px;font:inherit}
+.nm-retention-setting button{height:28px;border:1px solid var(--nm-line);border-radius:5px;background:var(--nm-ground);color:var(--nm-ink);padding:0 10px;font:inherit;cursor:pointer}
+.nm-retention-setting button:disabled{opacity:.55;cursor:wait}
+.nm-retention-setting small{color:var(--nm-muted)}
+.nm-retention-feedback.success{color:#15774e}
+.nm-retention-feedback.error{color:#ad3434}
 .nm-history-row{display:grid;grid-template-columns:minmax(0,1fr) 80px 62px;align-items:center;gap:12px;width:min(100%,440px);min-height:48px;margin-inline:auto;border-bottom:1px solid var(--nm-line);padding:8px 3px}
 .nm-history-issue{display:grid;gap:2px;min-width:0;overflow:hidden;color:var(--nm-ink);font-size:15px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
 .nm-history-time{color:var(--nm-muted);font-size:11px;font-weight:500;line-height:1.2}
@@ -243,7 +262,7 @@ $stateJson = Json::htmlEncode($dashboard);
     .nm-scheme-sample{margin-top:5px;font-size:9px}
     .nm-scheme-meta{margin-top:4px;font-size:9px}
 }
-@media(max-width:760px){.nm-scheme-panel{height:min(84dvh,800px);max-height:calc(100dvh - 32px)}.nm-scheme-panel.nm-history-mode{height:min(78dvh,680px)}.nm-history-row{grid-template-columns:minmax(0,1fr) 70px 54px;gap:8px}.nm-history-time{font-size:10px}}
+@media(max-width:760px){.nm-scheme-panel{height:min(84dvh,800px);max-height:calc(100dvh - 32px)}.nm-scheme-panel.nm-history-mode{height:min(78dvh,680px)}.nm-history-row{grid-template-columns:minmax(0,1fr) 70px 54px;gap:8px}.nm-history-time{font-size:10px}.nm-retention-setting small{flex-basis:100%}}
 .number-monitor{padding:10px 12px 18px}
 .nm-heading{gap:8px;margin-bottom:8px;padding:8px 12px;border-radius:8px}
 .nm-heading{position:sticky;top:56px;z-index:30;background:linear-gradient(120deg,rgba(255,255,255,.98),rgba(244,248,252,.98));box-shadow:0 6px 16px rgba(54,91,128,.08);backdrop-filter:blur(8px)}
@@ -513,7 +532,7 @@ html[data-xl-theme="dark"] body.xl-admin-shell .number-monitor.nm-color-red-blac
         list.setAttribute('aria-busy', 'false');
         schemeDialog.querySelector('.nm-scheme-panel').classList.remove('loading');
         document.getElementById('nm-scheme-title').textContent = history.title + ' · 监控历史';
-        document.getElementById('nm-scheme-summary').textContent = '本次开始监控后的记录，最新在前';
+        document.getElementById('nm-scheme-summary').textContent = '本次开始监控后的记录，最新在前 · 近 ' + Number(history.retention_days || 90) + ' 天';
         document.getElementById('nm-scheme-page').textContent = '第 ' + page + ' 页';
         document.getElementById('nm-pattern-page-controls').hidden = true;
         document.getElementById('nm-scheme-last').hidden = true;
@@ -1278,6 +1297,37 @@ html[data-xl-theme="dark"] body.xl-admin-shell .number-monitor.nm-color-red-blac
     document.getElementById('nm-color-red-black').addEventListener('click', function () { setColorMode('red-black'); });
     document.getElementById('nm-color-green-red').addEventListener('click', function () { setColorMode('green-red'); });
     document.getElementById('nm-fullscreen').addEventListener('click', toggleFullscreen);
+    var retentionSaveButton = document.getElementById('nm-save-history-retention');
+    if (retentionSaveButton) {
+        retentionSaveButton.addEventListener('click', function () {
+            var input = document.getElementById('nm-history-retention-days');
+            var message = document.getElementById('nm-retention-feedback');
+            var days = Number(input.value);
+            if (!Number.isInteger(days) || days < 1 || days > 3650) {
+                message.textContent = '请输入 1 到 3650 之间的整数';
+                message.className = 'nm-retention-feedback error';
+                return;
+            }
+            var form = new FormData();
+            form.append('days', String(days));
+            retentionSaveButton.disabled = true;
+            message.textContent = '';
+            request(root.dataset.saveHistoryRetentionUrl, form).then(function (result) {
+                input.value = String(result.retention_days);
+                message.textContent = '已保存';
+                message.className = 'nm-retention-feedback success';
+                if (!schemeDialog.hidden && dialogMode === 'history') {
+                    historyCursors = [0];
+                    loadHistoryPage(1);
+                }
+            }).catch(function (error) {
+                message.textContent = error.message || '保存失败';
+                message.className = 'nm-retention-feedback error';
+            }).finally(function () {
+                retentionSaveButton.disabled = false;
+            });
+        });
+    }
     document.addEventListener('fullscreenchange', updateFullscreenButton);
     document.addEventListener('keydown', function (event) {
         if (event.key !== 'Escape') return;

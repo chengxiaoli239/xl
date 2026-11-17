@@ -8,6 +8,7 @@ require dirname(__DIR__) . '/common/config/bootstrap.php';
 
 use backend\service\NumberMonitorService;
 use backend\modules\forum\controllers\NumberMonitorController;
+use backend\models\SystemConfig;
 use common\models\AdminModel;
 
 function checkHistory(bool $valid, string $message): void
@@ -22,6 +23,7 @@ $app = new yii\console\Application([
     'basePath' => dirname(__DIR__) . '/console',
     'runtimePath' => sys_get_temp_dir(),
     'components' => [
+        'cache' => ['class' => yii\caching\ArrayCache::class],
         'db' => [
             'class' => yii\db\Connection::class,
             'dsn' => 'sqlite::memory:',
@@ -47,6 +49,9 @@ $db->createCommand('CREATE TABLE lt_number_monitor_patterns (id INTEGER PRIMARY 
     pattern TEXT NOT NULL, occurrence_count INTEGER NOT NULL DEFAULT 1)')->execute();
 $db->createCommand('CREATE TABLE lt_ssc_kj_data (id INTEGER PRIMARY KEY, lottery_type INTEGER NOT NULL,
     qihao TEXT NOT NULL, code_4n_str TEXT NOT NULL, created_at INTEGER NOT NULL DEFAULT 0)')->execute();
+$db->createCommand('CREATE TABLE lt_system_config (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+    key TEXT NOT NULL, value TEXT NOT NULL, desc TEXT NOT NULL DEFAULT "", extend TEXT NOT NULL DEFAULT "",
+    status INTEGER NOT NULL DEFAULT 2, created_at INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)')->execute();
 
 $db->createCommand()->insert('{{%number_monitor_files}}', ['id' => 1, 'uid' => 123])->execute();
 $db->createCommand()->batchInsert('{{%admin}}', ['id', 'username'], [
@@ -71,27 +76,39 @@ $db->createCommand()->batchInsert('{{%number_monitor_patterns}}', ['id', 'scheme
     [1, 10, '1234'], [2, 10, '12XX'], [3, 12, '5678'],
 ])->execute();
 
-$drawRows = [[1, 8, '1001', '9,9,9,9', 1700000001]];
+$now = time();
+$drawRows = [[1, 8, '1001', '9,9,9,9', $now - 2000]];
 for ($id = 2; $id <= 55; $id++) {
     $code = $id === 53 ? '1,2,9,9' : ($id === 54 ? '9,9,1,1' : '1,2,3,4');
-    $drawRows[] = [$id, 8, (string)(1000 + $id), $code, 1700000000 + $id];
+    $createdAt = $id === 2 ? $now - (91 * 86400) : $now - 1000 + $id;
+    $drawRows[] = [$id, 8, (string)(1000 + $id), $code, $createdAt];
 }
 $db->createCommand()->batchInsert('{{%ssc_kj_data}}',
     ['id', 'lottery_type', 'qihao', 'code_4n_str', 'created_at'], $drawRows)->execute();
 
 $page = NumberMonitorService::schemeHistory(123, 10);
+checkHistory(NumberMonitorService::historyRetentionDays() === 90 && $page['retention_days'] === 90,
+    'default retention window is not 90 days');
 checkHistory(count($page['records']) === 50 && $page['has_more'] === true,
     'history page size or next-page marker is incorrect');
 checkHistory($page['records'][0]['id'] === 54 && $page['records'][0]['status'] === 2
     && $page['records'][1]['id'] === 53 && $page['records'][1]['status'] === 1,
     'recent hit and miss results do not match monitoring rules');
-checkHistory($page['records'][0]['created_at'] === 1700000054
-    && $page['records'][1]['created_at'] === 1700000053,
+checkHistory($page['records'][0]['created_at'] === $now - 1000 + 54
+    && $page['records'][1]['created_at'] === $now - 1000 + 53,
     'history records did not return the corresponding draw timestamps');
 checkHistory($page['next_before_id'] === 5, 'history cursor is incorrect');
 $older = NumberMonitorService::schemeHistory(123, 10, $page['next_before_id']);
-checkHistory(count($older['records']) === 3 && $older['records'][2]['id'] === 2
+checkHistory(count($older['records']) === 2 && $older['records'][1]['id'] === 3
     && $older['has_more'] === false, 'older history included unmonitored draws');
+checkHistory(NumberMonitorService::setHistoryRetentionDays(30) === 30
+    && NumberMonitorService::historyRetentionDays() === 30,
+    'admin retention value did not persist');
+try {
+    NumberMonitorService::setHistoryRetentionDays(0);
+    throw new RuntimeException('zero-day retention was accepted');
+} catch (InvalidArgumentException $expected) {
+}
 checkHistory(NumberMonitorService::schemeHistory(123, 11)['records'] === [],
     'unprocessed scheme returned history');
 try {

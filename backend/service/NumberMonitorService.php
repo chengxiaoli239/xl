@@ -7,6 +7,7 @@ use backend\models\NumberMonitorFile;
 use backend\models\NumberMonitorPattern;
 use backend\models\NumberMonitorScheme;
 use backend\models\SscKjData;
+use backend\models\SystemConfig;
 use common\models\AdminModel;
 use common\service\lottery\CommonLotteryService;
 use common\service\numberMonitor\NumberSchemeParser;
@@ -23,6 +24,10 @@ class NumberMonitorService
     const MAX_ACTIVE_SCHEMES_PER_LOTTERY = 10000;
     const PROCESS_BATCH_SIZE = 1;
     const UPDATE_BATCH_SIZE = 400;
+    const DEFAULT_HISTORY_RETENTION_DAYS = 90;
+    const MIN_HISTORY_RETENTION_DAYS = 1;
+    const MAX_HISTORY_RETENTION_DAYS = 3650;
+    const HISTORY_RETENTION_CONFIG_KEY = 'number_monitor_history_retention_days';
     const SUPPORTED_LOTTERY_TYPES = [
         CommonLotteryService::LOTTERY_TYPE_LUCKY5,
         CommonLotteryService::LOTTERY_TYPE_AOZHOU5,
@@ -36,6 +41,40 @@ class NumberMonitorService
     public static function lotteryTypeOptions(): array
     {
         return array_intersect_key(CommonLotteryService::LOTTERY_TYPE_OPTIONS, array_flip(self::SUPPORTED_LOTTERY_TYPES));
+    }
+
+    public static function historyRetentionDays(): int
+    {
+        $config = SystemConfig::find()->where([
+            'key' => self::HISTORY_RETENTION_CONFIG_KEY,
+            'status' => SystemConfig::STATUS_ACTIVE,
+        ])->orderBy(['id' => SORT_ASC])->one();
+        $days = $config ? (int)$config->value : self::DEFAULT_HISTORY_RETENTION_DAYS;
+        return $days >= self::MIN_HISTORY_RETENTION_DAYS && $days <= self::MAX_HISTORY_RETENTION_DAYS
+            ? $days : self::DEFAULT_HISTORY_RETENTION_DAYS;
+    }
+
+    public static function setHistoryRetentionDays(int $days): int
+    {
+        if ($days < self::MIN_HISTORY_RETENTION_DAYS || $days > self::MAX_HISTORY_RETENTION_DAYS) {
+            throw new \InvalidArgumentException('留存天数必须在 1 到 3650 天之间');
+        }
+        $config = SystemConfig::find()->where(['key' => self::HISTORY_RETENTION_CONFIG_KEY])
+            ->orderBy(['id' => SORT_ASC])->one();
+        if (!$config) {
+            $config = new SystemConfig();
+            $config->created_at = time();
+        }
+        $config->name = '号码监控历史留存天数';
+        $config->key = self::HISTORY_RETENTION_CONFIG_KEY;
+        $config->value = (string)$days;
+        $config->desc = '号码监控历史列表可查看的天数';
+        $config->status = SystemConfig::STATUS_ACTIVE;
+        $config->updated_at = time();
+        if (!$config->save(false)) {
+            throw new \RuntimeException('无法保存号码监控历史留存设置');
+        }
+        return $days;
     }
 
     public static function createFile(int $uid, int $lotteryType, string $name, array $schemes, bool $fillExisting = false): array
@@ -423,15 +462,18 @@ class NumberMonitorService
         if (!$scheme) {
             throw new \InvalidArgumentException('监控方案不存在');
         }
+        $retentionDays = self::historyRetentionDays();
         if ((int)$scheme['last_draw_id'] <= (int)$scheme['started_draw_id']) {
             return ['title' => (string)$scheme['title'], 'has_more' => false,
-                'next_before_id' => 0, 'records' => []];
+                'next_before_id' => 0, 'retention_days' => $retentionDays, 'records' => []];
         }
 
+        $historyCutoff = time() - ($retentionDays * 86400);
         $drawQuery = SscKjData::find()->select(['id', 'qihao', 'code_4n_str', 'created_at'])
             ->where(['lottery_type' => (int)$scheme['lottery_type']])
             ->andWhere(['>', 'id', (int)$scheme['started_draw_id']])
-            ->andWhere(['<=', 'id', (int)$scheme['last_draw_id']]);
+            ->andWhere(['<=', 'id', (int)$scheme['last_draw_id']])
+            ->andWhere(['>=', 'created_at', $historyCutoff]);
         if ($beforeDrawId > 0) {
             $drawQuery->andWhere(['<', 'id', $beforeDrawId]);
         }
@@ -481,6 +523,7 @@ class NumberMonitorService
             'title' => (string)$scheme['title'],
             'has_more' => $hasMore,
             'next_before_id' => $records ? (int)end($records)['id'] : 0,
+            'retention_days' => $retentionDays,
             'records' => $records,
         ];
     }

@@ -44,6 +44,7 @@ function renderMonitor(bool $isSuperAdmin, int $ownerUid): string
             'lotteryType' => 8,
             'lotteryTypes' => [8 => '幸运五'],
             'dashboard' => $dashboard,
+            'historyRetentionDays' => 90,
             'isSuperAdmin' => $isSuperAdmin,
             'ownerUid' => $ownerUid,
             'ownUid' => $isSuperAdmin ? 1 : 2,
@@ -55,6 +56,7 @@ function renderMonitor(bool $isSuperAdmin, int $ownerUid): string
 $overview = renderMonitor(true, 0);
 checkView(strpos($overview, 'id="nm-owner"') !== false
     && strpos($overview, 'data-owner-uid="0"') !== false
+    && strpos($overview, 'id="nm-save-history-retention"') !== false
     && strpos($overview, 'aria-label="导入号码方案" hidden') !== false,
     'admin overview selector or read-only state is missing');
 checkView(strpos($overview, 'member &lt;test&gt;') !== false
@@ -69,6 +71,7 @@ checkView(strpos($own, 'aria-label="导入号码方案" hidden') === false,
     'admin own view cannot import');
 $member = renderMonitor(false, 2);
 checkView(strpos($member, 'id="nm-owner"') === false
+    && strpos($member, 'id="nm-save-history-retention"') === false
     && strpos($member, 'data-admin-view="0"') !== false
     && strpos($member, 'aria-label="导入号码方案" hidden') === false,
     'ordinary member view changed');
