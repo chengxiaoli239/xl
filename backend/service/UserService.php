@@ -325,19 +325,72 @@ class UserService extends BaseService {
      */
     public static function upExpireTime($id, $expire_time = ''){
         $rst = ['status'=>200, 'msg'=>'操作成功'];
-        if(empty($expire_time)) $expire_time = '';
-        $TzSystemsUsers = TzSystemsUsers::findOne($id);
-        if(!$TzSystemsUsers){
-            return ['status'=>302, 'msg'=>'找不到记录'];
+        $expireTime = empty($expire_time) ? 0 : strtotime($expire_time);
+        if($expireTime === false){
+            return ['status'=>422, 'msg'=>'到期时间格式无效'];
         }
-        $TzSystemsUsers->expire_time = strtotime($expire_time);
-        $TzSystemsUsers->updated_at = time();
-        $TzSystemsUsers->desc = '';
-        $flag = $TzSystemsUsers->save();
-        if(!$flag){
-            return ['status'=>303, 'msg'=>current($TzSystemsUsers->getErrors())];
+
+        $now = time();
+        $transaction = \Yii::$app->db->beginTransaction();
+        try {
+            $TzSystemsUser = TzSystemsUsers::findOne((int)$id);
+            if(!$TzSystemsUser){
+                $transaction->rollBack();
+                return ['status'=>302, 'msg'=>'找不到记录'];
+            }
+
+            $wasExpiredAndClosed = (int)$TzSystemsUser->status === 0
+                && (int)$TzSystemsUser->expire_time > 0
+                && (int)$TzSystemsUser->expire_time <= $now
+                && ($expireTime === 0 || $expireTime > $now);
+            $hasOtherValidAccount = false;
+            $admin = null;
+            if($wasExpiredAndClosed){
+                $hasOtherValidAccount = TzSystemsUsers::find()
+                    ->where(['uid' => (int)$TzSystemsUser->uid, 'status' => 1])
+                    ->andWhere(['or', ['expire_time' => 0], ['>', 'expire_time', $now]])
+                    ->exists();
+                $admin = AdminModel::findOne((int)$TzSystemsUser->uid);
+            }
+
+            $TzSystemsUser->expire_time = (int)$expireTime;
+            $TzSystemsUser->updated_at = $now;
+            $TzSystemsUser->desc = '';
+            if($wasExpiredAndClosed){
+                $TzSystemsUser->status = 1;
+            }
+            if(!$TzSystemsUser->save(false, ['expire_time', 'status', 'updated_at', 'desc'])){
+                throw new \RuntimeException('到期时间保存失败');
+            }
+
+            $restoredLogin = $wasExpiredAndClosed
+                && !$hasOtherValidAccount
+                && $admin
+                && (int)$admin->user_type !== AdminModel::USER_TYPE_SUPER_ADMIN
+                && (int)$admin->status === 1;
+            if($restoredLogin){
+                AdminModel::updateAll(
+                    ['status' => AdminModel::STATUS_ACTIVE, 'updated_at' => $now],
+                    ['id' => (int)$TzSystemsUser->uid, 'status' => 1]
+                );
+            }
+
+            $transaction->commit();
+        } catch (\Throwable $exception) {
+            if($transaction->isActive){
+                $transaction->rollBack();
+            }
+            \Yii::error('更新账号到期时间失败：' . $exception->getMessage(), 'account-expiry');
+            return ['status'=>303, 'msg'=>'到期时间更新失败'];
         }
-        $rst['data']['expire_time'] = $expire_time;
+
+        if($wasExpiredAndClosed){
+            \Yii::$app->cache->delete('user_getAuthAccessTokens');
+            TzSystemUsersService::delTzSystemUserData();
+        }
+
+        $expireTimeText = $expireTime > 0 ? date('Y-m-d H:i:s', (int)$expireTime) : '';
+        $rst['data']['expire_time'] = $expireTimeText;
 
         return $rst;
     }

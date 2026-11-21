@@ -7,6 +7,7 @@ require dirname(__DIR__) . '/vendor/yiisoft/yii2/Yii.php';
 require dirname(__DIR__) . '/common/config/bootstrap.php';
 
 use backend\service\AccountExpiryService;
+use backend\service\UserService;
 use backend\models\LoginForm;
 use common\models\AdminModel;
 use common\service\jobs\user\UserExpireTimeOperateJob;
@@ -36,7 +37,8 @@ $db = $app->db;
 $db->createCommand('CREATE TABLE lt_admin (id INTEGER PRIMARY KEY, username TEXT NOT NULL,
     user_type INTEGER NOT NULL, status INTEGER NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0)')->execute();
 $db->createCommand('CREATE TABLE lt_tz_systems_users (id INTEGER PRIMARY KEY, uid INTEGER NOT NULL,
-    status INTEGER NOT NULL, expire_time INTEGER NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0)')->execute();
+    status INTEGER NOT NULL, expire_time INTEGER NOT NULL, updated_at INTEGER NOT NULL DEFAULT 0,
+    desc TEXT NOT NULL DEFAULT "")')->execute();
 $db->createCommand()->batchInsert('{{%admin}}', ['id', 'username', 'user_type', 'status'], [
     [1, 'admin', 0, 10], [85, 'expired', 1, 10], [86, 'renewed', 1, 10],
     [87, 'mixed', 1, 10], [88, 'unlimited', 1, 10], [89, 'already-disabled', 1, 1],
@@ -75,6 +77,29 @@ checkExpiry(AdminModel::findByUsername('renewed') !== null
     && AdminModel::findByUsername('mixed') !== null
     && AdminModel::findByUsername('unlimited') !== null,
     'valid or unlimited account lost backend access');
+
+$renewedUntil = date('Y-m-d H:i:s', time() + 86400);
+$app->cache->set('user_getAuthAccessTokens', ['stale-token']);
+$renewal = UserService::upExpireTime(100, $renewedUntil);
+checkExpiry($renewal['status'] === 200
+    && (int)$db->createCommand('SELECT status FROM lt_tz_systems_users WHERE id = 100')->queryScalar() === 1
+    && AdminModel::findIdentity(85) !== null,
+    'renewing an expired closed account did not restore backend login');
+checkExpiry($app->cache->get('user_getAuthAccessTokens') === false,
+    'renewing an expired account did not invalidate account-token cache');
+$invalidRenewal = UserService::upExpireTime(100, 'invalid date');
+checkExpiry($invalidRenewal['status'] === 422
+    && (int)$db->createCommand('SELECT status FROM lt_tz_systems_users WHERE id = 100')->queryScalar() === 1,
+    'invalid renewal time changed the account state');
+
+$db->createCommand()->update('{{%tz_systems_users}}', ['expire_time' => time() + 3600], ['id' => 103])->execute();
+AdminModel::updateAll(['status' => 1], ['id' => 87]);
+$manualDisableRenewal = UserService::upExpireTime(102, $renewedUntil);
+checkExpiry($manualDisableRenewal['status'] === 200
+    && (int)$db->createCommand('SELECT status FROM lt_tz_systems_users WHERE id = 102')->queryScalar() === 1
+    && AdminModel::findIdentity(87) === null,
+    'renewal overrode a manually disabled login that still had another valid account');
+
 checkExpiry((int)$db->createCommand('SELECT status FROM lt_tz_systems_users WHERE id = 103')->queryScalar() === 1
     && (int)$db->createCommand('SELECT status FROM lt_tz_systems_users WHERE id = 105')->queryScalar() === 1,
     'another valid account was closed');
