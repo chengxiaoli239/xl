@@ -12,16 +12,17 @@
                 <h4 class="modal-title" id="tip_msg_title_cm">提示信息</h4>
             </div>
             <div class="modal-body" id="modal-body-cm">
-                <div class="input-group">
-                    <span for="dtp_input" class="input-group-addon">到期时间</span>
-                    <input type="text" class="form-control" style="width: 160px;" id="default_datetimepicker">
-                    <!--span class="input-group-addon">.00</span00-->
-                    <div class="input-group-btn">
+                <div class="renew-expire-fields">
+                    <div class="form-group renew-expire-field">
+                        <label class="control-label" for="default_datetimepicker">到期时间</label>
+                        <input type="text" class="form-control" id="default_datetimepicker">
+                    </div>
+                    <div class="renew-time-shortcuts">
                         <button class="btn btn-default" id="setCurrent">当前</button>
-                        <button class="btn btn-default" type="button" id="addOneHour">+1小时</button> &nbsp;
+                        <button class="btn btn-default" type="button" id="addOneHour">+1小时</button>
                         <button class="btn btn-warning" type="button" id="addOneDay">+1天</button>
                         <button class="btn btn-warning" type="button" id="addOneWeek">+1周</button>
-                        <button class="btn btn-info" type="button" id="addOneMonth">+1月</button> &nbsp;
+                        <button class="btn btn-info" type="button" id="addOneMonth">+1月</button>
                     </div>
                 </div>
             </div>
@@ -193,19 +194,38 @@ $(function () {
     margin: 12px auto;
 }
 
-#rstTipModalCm .input-group {
+#rstTipModalCm .renew-expire-fields {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 14px;
 }
 
-#rstTipModalCm .input-group .form-control {
-    width: 100% !important;
+#rstTipModalCm .renew-expire-field {
+    margin-bottom: 0;
 }
 
-#rstTipModalCm .input-group-btn {
+#rstTipModalCm .renew-time-shortcuts {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
+}
+
+#rstTipModalCm .renew-time-shortcuts .btn {
+    margin: 0;
+    white-space: nowrap;
+}
+
+#rstTipModalCm .modal-content,
+#rstTipModalEndCm .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 40px);
+}
+
+#rstTipModalCm .modal-body,
+#rstTipModalEndCm .modal-body {
+    min-height: 0;
+    overflow-y: auto;
 }
 
 #rstTipModalCm .modal-footer,
@@ -214,6 +234,7 @@ $(function () {
     justify-content: flex-end;
     gap: 8px;
     flex-wrap: wrap;
+    flex: 0 0 auto;
 }
 
 @media (max-width: 767px) {
@@ -225,8 +246,17 @@ $(function () {
 
     #rstTipModalCm .modal-content,
     #rstTipModalEndCm .modal-content {
-        max-height: calc(100vh - 24px);
-        overflow-y: auto;
+        max-height: calc(100vh - 40px);
+        max-height: calc(100dvh - 40px);
+    }
+
+    #rstTipModalCm .renew-time-shortcuts {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    #rstTipModalCm .renew-time-shortcuts .btn {
+        width: 100%;
     }
 }
 </style>
