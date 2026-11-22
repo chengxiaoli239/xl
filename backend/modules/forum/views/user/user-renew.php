@@ -23,6 +23,7 @@
                         <button class="btn btn-warning" type="button" id="addOneDay">+1天</button>
                         <button class="btn btn-warning" type="button" id="addOneWeek">+1周</button>
                         <button class="btn btn-info" type="button" id="addOneMonth">+1月</button>
+                        <button class="btn btn-success" type="button" id="setTodayEnd" title="设为今天23:59">截至今天</button>
                     </div>
                 </div>
             </div>
@@ -107,12 +108,18 @@ $(function () {
 
     $('#addOneHour').click(function () {
         var datetimepicker = $("#default_datetimepicker");
-        var currentDate = datetimepicker.val();
-        var newDate = moment(currentDate).add(1, 'hour').format('YYYY-MM-DD HH:mm');
-        datetimepicker.val(newDate);
+        var newDate = moment(datetimepicker.val(), 'YYYY-MM-DD HH:mm', true);
+        if (!newDate.isValid()) {
+            newDate = moment();
+        }
+        newDate.minute(59).add(1, 'hour');
+        datetimepicker.val(newDate.format('YYYY-MM-DD HH:mm'));
     });
     $('#setCurrent').click(function() {
         $("#default_datetimepicker").val(getCurrentDateTime());
+    });
+    $('#setTodayEnd').click(function() {
+        $("#default_datetimepicker").val(moment().endOf('day').format('YYYY-MM-DD HH:mm'));
     });
     // 获取当前时间的函数
     function getCurrentDateTime() {
@@ -205,13 +212,14 @@ $(function () {
 }
 
 #rstTipModalCm .renew-time-shortcuts {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
 }
 
 #rstTipModalCm .renew-time-shortcuts .btn {
     margin: 0;
+    width: 100%;
     white-space: nowrap;
 }
 
@@ -248,15 +256,6 @@ $(function () {
     #rstTipModalEndCm .modal-content {
         max-height: calc(100vh - 40px);
         max-height: calc(100dvh - 40px);
-    }
-
-    #rstTipModalCm .renew-time-shortcuts {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    #rstTipModalCm .renew-time-shortcuts .btn {
-        width: 100%;
     }
 }
 </style>
