@@ -81,12 +81,26 @@ $summary = static function (array $rows) {
                         ['attribute' => 'account_summary', 'label'=>'盘口/账号', 'format'=>'raw',
                             'contentOptions'=>['class'=>'admin-summary-cell'],
                             'value'=> function($model) use ($summary, $textValue){
-                                return $summary([
+                                $rows = [
                                     ['盘口', $textValue($model->sys_name)],
                                     ['账号', $textValue($model->account)],
                                     ['密码', $textValue($model->password)],
                                     ['地址', $textValue($model->ssc_domain)],
-                                ]);
+                                ];
+                                if ((int)Yii::$app->user->id === 1 && Yii::$app->user->identity
+                                    && (int)Yii::$app->user->identity->status === 10) {
+                                    $rows[] = ['操作', Html::a('初始化账号',
+                                        ['/forum/user/initialize-account', 'id' => (int)$model->id],
+                                        [
+                                            'class' => 'btn btn-warning btn-xs',
+                                            'data' => [
+                                                'method' => 'post',
+                                                'confirm' => '确认初始化该盘口账号？这会删除该账号的下注记录、关联计划和盘口填写信息，且不可恢复。',
+                                            ],
+                                        ]
+                                    )];
+                                }
+                                return $summary($rows);
                             },
                         ],
                         ['attribute' => 'account_status', 'label'=>'余额/状态', 'format'=>'raw',

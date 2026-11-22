@@ -39,35 +39,30 @@ $username = AdminModel::findOne($uid)->username;
 </div>
 <?php foreach ($systemTzTypes as $k=>$systemTzType){?>
 <input type="hidden" id="s_tz_types_<?=$k?>" value='<?php echo json_encode($systemTzType);?>'>
-<?}?>
+<?php } ?>
 <script src="/statics/js/jquery-2.0.3.js"></script>
 <script>
 $(function () {
-    $('.tz_system_id').click(function () {
-        //$.each($("input[name='TzSystemsAuth[tz_types][]'"), function (n) {
-        //    $(this).attr('checked', false);
-        //});
-
-        system_id = $(this).find('input').val();
-        if($("#s_tz_types_"+system_id).length>0){
-
-            d = $("#s_tz_types_"+system_id).val();
-            var objArr = JSON.parse(d);
-            $.each($("input[name='TzSystemsAuth[tz_types][]'"), function (n) {
-                val = $(this).val().toString();
-                index = $.inArray(val, objArr)
-                console.log(index, val);
-                if(index>=0){
-                    $(this).attr('checked', true);
-                }
-            });
+    // The label's native click already toggles the checkbox. React to the
+    // resulting change instead of toggling it a second time in a click handler.
+    $("input[name='TzSystemsAuth[tz_systems_ids][]']").on('change', function () {
+        if (!this.checked) {
+            return;
         }
 
-        //$.each($('.tz_system_id'), function(ele){
-        //    console.log($(this))
-        //    $(this).find('input').prop("checked",false);
-        //})
-        $(this).find('input').prop("checked", !$(this).find('input').prop('checked'));
+        var systemId = $(this).val().toString();
+        var $types = $("#s_tz_types_" + systemId);
+
+        if (!$types.length) {
+            return;
+        }
+
+        var typeIds = JSON.parse($types.val() || '[]').map(String);
+        $("input[name='TzSystemsAuth[tz_types][]']").each(function () {
+            if ($.inArray($(this).val().toString(), typeIds) >= 0) {
+                $(this).prop('checked', true);
+            }
+        });
     });
 })
 </script>

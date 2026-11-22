@@ -2,7 +2,7 @@
 <!--修改结果提示-->
 <div class="modal fade in" id="rstTipModalCm" tabindex="-1" role="dialog" aria-labelledby="ModalLabel"
      style="display: none;left: 50%; top: 50%;transform: translate(-50%,-50%);
-     min-width:90%;min-height:50%;overflow: visible;bottom: inherit; right: inherit;
+     overflow: visible;bottom: inherit; right: inherit;
 ">
     <div class="modal-dialog" role="document">
         <div class="modal-content">
@@ -35,7 +35,7 @@
 <!--修改结果提示-->
 <div class="modal fade in" id="rstTipModalEndCm" tabindex="-1" role="dialog" aria-labelledby="ModalLabel"
      style="display: none;left: 50%; top: 50%;transform: translate(-50%,-50%);
-     min-width:90%;min-height:50%;overflow: visible;bottom: inherit; right: inherit;
+     overflow: visible;bottom: inherit; right: inherit;
 ">
     <div class="modal-dialog" role="document">
         <div class="modal-content">
@@ -185,3 +185,48 @@ $(function () {
     });
 });
 </script>
+<style>
+#rstTipModalCm .modal-dialog,
+#rstTipModalEndCm .modal-dialog {
+    width: min(560px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    margin: 12px auto;
+}
+
+#rstTipModalCm .input-group {
+    display: flex;
+    flex-wrap: wrap;
+}
+
+#rstTipModalCm .input-group .form-control {
+    width: 100% !important;
+}
+
+#rstTipModalCm .input-group-btn {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+#rstTipModalCm .modal-footer,
+#rstTipModalEndCm .modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 767px) {
+    #rstTipModalCm .modal-dialog,
+    #rstTipModalEndCm .modal-dialog {
+        width: calc(100vw - 20px);
+        max-width: calc(100vw - 20px);
+    }
+
+    #rstTipModalCm .modal-content,
+    #rstTipModalEndCm .modal-content {
+        max-height: calc(100vh - 24px);
+        overflow-y: auto;
+    }
+}
+</style>

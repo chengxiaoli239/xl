@@ -8,6 +8,15 @@ use backend\models\TzSystemsAuth;
 use backend\models\thirdD\BetsBackend;
 use backend\models\searchs\TzSystemsUsers as TzSystemsUsersSearch;
 use backend\models\TzSystemsUsers;
+use backend\models\UserSysPlans;
+use backend\models\ImportPlanCodes;
+use backend\models\PlanStaticProfits;
+use backend\models\PlanPeriodProfits;
+use backend\models\PlanAbRecord;
+use backend\models\PlanProfitStatGroupPlan;
+use backend\models\StaticProfits;
+use backend\models\BettingRecords;
+use backend\models\BetErrorPlansTask;
 use backend\service\BaseService;
 use backend\service\BetService;
 use backend\service\clients\TzSystemUsersService;
@@ -24,6 +33,7 @@ use backend\models\searchs\Admin as UserSearch;
 use backend\controllers\BaseController;
 use yii\helpers\Json;
 use yii\web\NotFoundHttpException;
+use yii\web\ForbiddenHttpException;
 use yii\filters\VerbFilter;
 use backend\service\HN0898Service;
 
@@ -49,6 +59,7 @@ class UserController extends BaseController
                 'actions' => [
                     'delete' => ['POST'],
                     'switch-is-local-bet' => ['POST'],
+                    'initialize-account' => ['POST'],
                 ],
             ],
         ];
@@ -116,15 +127,34 @@ class UserController extends BaseController
             return $this->redirect(['index']);
         }
 
-        $model->tz_systems_ids = explode(',', $model->tz_systems_ids);
-        $model->tz_types = explode(',', $model->tz_types);
-        $model->lottery_types = explode(',', $model->lottery_types);
-        CommonService::delUserTzTypesCache($uid);
-
         $allSystems = CommonService::getAllSystems();
         $allTzTypes = CommonService::getAllTzTypes();
         $systemTzTypes = CommonService::getSystemTzTypes();
         $allLotteryTypes = CommonService::getAllLotteryTypes();
+
+        // New or completely blank authorizations should be useful immediately,
+        // while existing account choices must remain untouched.
+        $authorizationValues = [
+            (string)$model->tz_systems_ids,
+            (string)$model->tz_types,
+            (string)$model->lottery_types,
+        ];
+        if ($model->isNewRecord || count(array_filter($authorizationValues, 'strlen')) === 0) {
+            $defaultSystemId = array_search('幸运五星B', $allSystems, true);
+            $defaultLotteryType = array_search('幸运五', $allLotteryTypes, true);
+            if ($defaultSystemId !== false) {
+                $model->tz_systems_ids = [(string)$defaultSystemId];
+                $model->tz_types = array_map('strval', $systemTzTypes[$defaultSystemId] ?? []);
+            }
+            if ($defaultLotteryType !== false) {
+                $model->lottery_types = [(string)$defaultLotteryType];
+            }
+        } else {
+            $model->tz_systems_ids = array_values(array_filter(array_map('trim', explode(',', (string)$model->tz_systems_ids)), 'strlen'));
+            $model->tz_types = array_values(array_filter(array_map('trim', explode(',', (string)$model->tz_types)), 'strlen'));
+            $model->lottery_types = array_values(array_filter(array_map('trim', explode(',', (string)$model->lottery_types)), 'strlen'));
+        }
+        CommonService::delUserTzTypesCache($uid);
 
         return $this->render('open-systems', [
             'model' => $model,
@@ -134,6 +164,153 @@ class UserController extends BaseController
             'systemTzTypes' => $systemTzTypes,
             'allLotteryTypes' => $allLotteryTypes,
         ]);
+    }
+
+    /**
+     * Reset one user's selected betting-site account without touching other sites.
+     * This is intentionally restricted to the super administrator and POST requests.
+     *
+     * @param int $id tz_systems_users.id
+     * @return \yii\web\Response
+     */
+    public function actionInitializeAccount($id)
+    {
+        $identity = Yii::$app->user->identity;
+        if (Yii::$app->user->isGuest || (int)Yii::$app->user->id !== 1
+            || !$identity || (int)$identity->status !== 10) {
+            throw new ForbiddenHttpException('无权执行此操作');
+        }
+
+        $account = TzSystemsUsers::findOne((int)$id);
+        if (!$account) {
+            throw new NotFoundHttpException(Yii::t('app', 'The requested page does not exist.'));
+        }
+
+        $uid = (int)$account->uid;
+        $tzSystemId = (int)$account->tz_system_id;
+        $transaction = Yii::$app->db->beginTransaction();
+        $deleted = [];
+        try {
+            $planRows = UserSysPlans::find()
+                ->select(['id', 'tz_sites'])
+                ->where(['uid' => $uid])
+                ->andWhere('FIND_IN_SET(:tz_system_id, tz_sites) > 0', [':tz_system_id' => $tzSystemId])
+                ->asArray()
+                ->all();
+
+            // A plan can target several betting sites. Resetting one site must
+            // not remove the user's copy of that plan for the other sites.
+            $exclusivePlanIds = [];
+            $sharedPlanIds = [];
+            foreach ($planRows as $planRow) {
+                $siteIds = array_values(array_unique(array_filter(array_map('intval', explode(',', (string)$planRow['tz_sites'])))));
+                if (count($siteIds) <= 1) {
+                    $exclusivePlanIds[] = (int)$planRow['id'];
+                } else {
+                    $sharedPlanIds[] = (int)$planRow['id'];
+                }
+            }
+
+            $deleteIfAvailable = static function ($modelClass, array $condition) {
+                try {
+                    if (Yii::$app->db->schema->getTableSchema($modelClass::tableName(), true) === null) {
+                        return 0;
+                    }
+                    return $modelClass::deleteAll($condition);
+                } catch (\Throwable $e) {
+                    throw $e;
+                }
+            };
+
+            foreach ($sharedPlanIds as $planId) {
+                $siteIds = UserSysPlans::find()
+                    ->select('tz_sites')
+                    ->where(['uid' => $uid, 'id' => $planId])
+                    ->scalar();
+                $remainingSiteIds = array_values(array_diff(
+                    array_values(array_unique(array_filter(array_map('intval', explode(',', (string)$siteIds))))),
+                    [$tzSystemId]
+                ));
+                if ($remainingSiteIds) {
+                    UserSysPlans::updateAll(
+                        ['tz_sites' => implode(',', $remainingSiteIds)],
+                        ['uid' => $uid, 'id' => $planId]
+                    );
+                }
+            }
+
+            if ($exclusivePlanIds) {
+                $deleted['import_plan_codes'] = ImportPlanCodes::deleteAll(['uid' => $uid, 'plan_id' => $exclusivePlanIds]);
+                $deleted['plan_static_profits'] = PlanStaticProfits::deleteAll(['uid' => $uid, 'plan_id' => $exclusivePlanIds]);
+                $deleted['plan_period_profits'] = PlanPeriodProfits::deleteAll(['uid' => $uid, 'plan_id' => $exclusivePlanIds]);
+                $deleted['plan_ab_records'] = $deleteIfAvailable(PlanAbRecord::class, ['uid' => $uid, 'plan_id' => $exclusivePlanIds]);
+                $deleted['plan_profit_stat_group_plans'] = $deleteIfAvailable(PlanProfitStatGroupPlan::class, ['plan_id' => $exclusivePlanIds]);
+                $deleted['static_profits'] = $deleteIfAvailable(StaticProfits::class, ['uid' => $uid, 'plan_id' => $exclusivePlanIds]);
+                $deleted['user_sys_plans'] = UserSysPlans::deleteAll(['uid' => $uid, 'id' => $exclusivePlanIds]);
+            } else {
+                $deleted['import_plan_codes'] = 0;
+                $deleted['plan_static_profits'] = 0;
+                $deleted['plan_period_profits'] = 0;
+                $deleted['plan_ab_records'] = 0;
+                $deleted['plan_profit_stat_group_plans'] = 0;
+                $deleted['static_profits'] = 0;
+                $deleted['user_sys_plans'] = 0;
+            }
+            $deleted['shared_plans_detached'] = count($sharedPlanIds);
+
+            $deleted['betting_records'] = BettingRecords::deleteAll([
+                'uid' => $uid,
+                'tz_system_id' => $tzSystemId,
+            ]);
+            $deleted['bet_error_plans_task'] = BetErrorPlansTask::deleteAll([
+                'uid' => $uid,
+                'tz_system_id' => $tzSystemId,
+            ]);
+
+            $account->setAttributes([
+                'account' => '',
+                'password' => '',
+                'cookie' => '',
+                'cookie_wx_web' => '',
+                'ssc_domain' => '',
+                'secure_code' => '',
+                'user_agent' => '',
+                'desc' => '',
+                'is_auto_login' => 0,
+                'updated_at' => time(),
+            ], false);
+            if (!$account->save(false, [
+                'account', 'password', 'cookie', 'cookie_wx_web', 'ssc_domain',
+                'secure_code', 'user_agent', 'desc', 'is_auto_login', 'updated_at',
+            ])) {
+                throw new \RuntimeException('盘口账号信息清理失败');
+            }
+
+            $transaction->commit();
+        } catch (\Throwable $e) {
+            $transaction->rollBack();
+            Yii::error([
+                'account_id' => (int)$account->id,
+                'uid' => $uid,
+                'tz_system_id' => $tzSystemId,
+                'error' => $e->getMessage(),
+            ], __METHOD__);
+            Yii::$app->session->setFlash('error', '初始化账号失败，请稍后重试');
+            return $this->redirect(['view']);
+        }
+
+        TzSystemUsersService::getAuthAccessTokens(2);
+        CommonService::delUserTzTypesCache($uid);
+        TzSystemUsersService::delTzSystemUserData();
+        Yii::info([
+            'account_id' => (int)$account->id,
+            'uid' => $uid,
+            'tz_system_id' => $tzSystemId,
+            'deleted' => $deleted,
+        ], __METHOD__);
+        Yii::$app->session->setFlash('success', '账号已初始化，盘口填写信息和关联计划已清理');
+
+        return $this->redirect(['view']);
     }
 
     /**
