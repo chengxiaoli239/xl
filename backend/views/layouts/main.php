@@ -271,12 +271,12 @@ function initMenu($menuArray, $controllerName, $isSubUrl, $isShowIcon=false, $is
 
         if (isset($menuArray['items'])) {
             echo '<ul class="sub">';
+            if ($isCommonMenu) {
+                echo '<li class="xl-custom-common-group" id="xl-custom-common-group" hidden><div class="xl-custom-common-heading">自定义快捷入口</div><ul class="xl-custom-common-items" id="xl-custom-common-items"></ul></li>';
+            }
             foreach ($menuArray['items'] as $item)
             {
                 echo initMenu($item, $controllerName, $isSubUrl, true, $isCommonMenu);
-            }
-            if ($isCommonMenu) {
-                echo '<li class="xl-custom-common-group" id="xl-custom-common-group" hidden><div class="xl-custom-common-heading">自定义快捷入口</div><ul class="sub" id="xl-custom-common-items"></ul></li>';
             }
             echo '</ul>';
         }
@@ -302,7 +302,8 @@ $this->registerCss(<<<'CSS'
 .xl-admin-shell .xl-menu-favorite-toggle:focus-visible { outline: 2px solid var(--xl-accent); outline-offset: 1px; }
 .xl-admin-shell .xl-custom-common-group { margin-top: 8px !important; padding-top: 8px !important; border-top: 1px solid var(--xl-border); }
 .xl-admin-shell .xl-custom-common-heading { padding: 5px 12px; color: var(--xl-muted); font-size: 11px; font-weight: 700; }
-.xl-admin-shell #xl-custom-common-items > li { position: relative; }
+.xl-admin-shell .xl-custom-common-items { display: block !important; margin: 0 !important; padding: 0 !important; }
+.xl-admin-shell .xl-custom-common-items > li { position: relative; list-style: none; }
 CSS
 );
 
