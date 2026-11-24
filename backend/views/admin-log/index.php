@@ -27,7 +27,27 @@ $this->params['breadcrumbs'][] = $this->title;
                     'columns' => [
                         ['class' => 'yii\grid\SerialColumn'],
                         [
+                            'label' => '行为',
+                            'format' => 'raw',
+                            'value' => static function ($model) {
+                                $event = json_decode((string)$model->posts, true);
+                                $result = is_array($event) ? ($event['result'] ?? '') : '';
+                                if ($model->route === 'site/login' && $result === 'success') {
+                                    return Html::tag('span', '登录成功', ['class' => 'label label-success']);
+                                }
+                                if ($model->route === 'site/login' && $result === 'failure') {
+                                    return Html::tag('span', '登录失败', ['class' => 'label label-danger']);
+                                }
+                                if ($model->route === 'site/logout') {
+                                    return Html::tag('span', '退出登录', ['class' => 'label label-default']);
+                                }
+
+                                return Html::tag('span', '操作', ['class' => 'label label-info']);
+                            },
+                        ],
+                        [
                             'attribute' => 'route',
+                            'label' => '操作路由',
                             'contentOptions' => ['class' => 'admin-log-route'],
                         ],
                         [
@@ -43,6 +63,15 @@ $this->params['breadcrumbs'][] = $this->title;
                         [
                             'attribute' => 'admin.username',
                             'label' => '账号',
+                            'value' => static function ($model) {
+                                if ($model->admin && $model->admin->username !== '') {
+                                    return (string)$model->admin->username;
+                                }
+
+                                $event = json_decode((string)$model->posts, true);
+                                $username = is_array($event) ? (string)($event['username'] ?? '') : '';
+                                return $username !== '' ? $username : '—';
+                            },
                             'filter' => Html::activeTextInput($searchModel, 'admin', [
                                 'class' => 'form-control',
                                 'id' => null,

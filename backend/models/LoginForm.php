@@ -67,6 +67,15 @@ class LoginForm extends Model
         }
     }
 
+    public function getLoginAuditIdentity(): array
+    {
+        return [
+            'id' => $this->_user ? (int)$this->_user->id : 0,
+            'username' => $this->_user ? (string)$this->_user->username : (string)$this->username,
+            'email' => $this->_user ? (string)$this->_user->email : '',
+        ];
+    }
+
     public function attributeLabels(){
         return [
             'username' => Yii::t('common', 'username'),

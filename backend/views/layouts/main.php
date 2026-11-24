@@ -28,8 +28,33 @@ foreach ($menuRows as $menuRow) {
 }
 
 $commonMenuItems = $accountMenu['items'] ?? [];
+$operationLogItem = null;
+$extractOperationLog = null;
+$extractOperationLog = static function (array &$items) use (&$extractOperationLog, &$operationLogItem): void {
+    foreach ($items as $index => &$item) {
+        if (!empty($item['items']) && is_array($item['items'])) {
+            $extractOperationLog($item['items']);
+            if ($item['items'] === []) {
+                unset($items[$index]);
+            }
+            continue;
+        }
+
+        $itemUrl = $item['url'] ?? '';
+        $itemRoute = is_array($itemUrl) ? ($itemUrl[0] ?? '') : $itemUrl;
+        $itemRoute = preg_replace('/\.html$/', '', trim((string)$itemRoute, '/'));
+        if ($itemRoute === 'admin/log/index') {
+            $operationLogItem = $item;
+            unset($items[$index]);
+        }
+    }
+    unset($item);
+    $items = array_values($items);
+};
+$extractOperationLog($otherMenuRows);
 $hasMonitorMenu = false;
 $hasDrawMenu = false;
+$hasOperationLogMenu = false;
 foreach ($commonMenuItems as &$commonMenuItem) {
     $itemUrl = $commonMenuItem['url'] ?? '';
     $itemUrl = is_array($itemUrl) ? ($itemUrl[0] ?? '') : $itemUrl;
@@ -41,8 +66,21 @@ foreach ($commonMenuItems as &$commonMenuItem) {
         $hasDrawMenu = true;
         $commonMenuItem['label'] = '开奖记录';
     }
+    $itemRoute = preg_replace('/\.html$/', '', trim((string)$itemUrl, '/'));
+    if ($itemRoute === 'admin/log/index') {
+        $hasOperationLogMenu = true;
+        $commonMenuItem['label'] = '操作日志';
+    }
 }
 unset($commonMenuItem);
+if (!$hasOperationLogMenu && $operationLogItem !== null) {
+    $operationLogItem['label'] = '操作日志';
+    $commonMenuItems[] = $operationLogItem;
+    $hasOperationLogMenu = true;
+}
+if (!$hasOperationLogMenu && Yii::$app->user->can('/admin/log/index')) {
+    $commonMenuItems[] = ['label' => '操作日志', 'url' => ['/admin/log/index']];
+}
 if (!$hasMonitorMenu) {
     $commonMenuItems[] = ['label' => '号码监控', 'url' => ['/forum/number-monitor/index']];
 }
@@ -153,6 +191,7 @@ function xlCommonMenuIcon($label)
         '异常监控' => '<path d="M10.2 4.5a2.1 2.1 0 0 1 3.6 0l7.1 12.2a2.1 2.1 0 0 1-1.8 3.1H4.9a2.1 2.1 0 0 1-1.8-3.1L10.2 4.5z"/><path d="M12 9v5m0 3h.01"/>',
         '号码监控' => '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/>',
         '开奖记录' => '<path d="M12 2.5 14 8l5.5 2-5.5 2-2 5.5-2-5.5-5.5-2L10 8l2-5.5zM19 17v4m-2-2h4"/>',
+        '操作日志' => '<path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/><path d="M3 7V2h5"/>',
     ];
     if (!isset($icons[$label])) {
         return null;
@@ -179,13 +218,18 @@ function initMenu($menuArray, $controllerName, $isSubUrl, $isShowIcon=false, $is
         }
 
         $isCommonMenu = ($menuArray['label'] ?? '') === '常用功能' && isset($menuArray['items']);
+        $favoriteUrl = $url == '#' ? 'javascript:;' : Url::toRoute($url);
+        $isFavoriteCandidate = !$isCommonChild
+            && !isset($menuArray['items'])
+            && $favoriteUrl !== 'javascript:;'
+            && $favoriteUrl !== '#';
         if (isset($menuArray['items'])) {
             $expandedClass = !empty($menuArray['defaultExpanded']) ? ' dcjq-current-parent' : '';
             echo '<li class="sub-menu'.$expandedClass.($isCommonMenu ? ' xl-common-menu' : '').'">';
         } else {
-            echo '<li class="'.$class.'">';
+            echo '<li class="'.$class.($isFavoriteCandidate ? ' xl-menu-favorite-item' : '').'">';
         }
-        $url = $url == '#' ? 'javascript:;' : Url::toRoute($url);
+        $url = $favoriteUrl;
         $menuIcons = [
             '游戏记录' => 'fa-list-alt', '计划任务' => 'fa-tasks',
             '个人信息' => 'fa-user', '异常监控' => 'fa-exclamation-circle',
@@ -219,7 +263,10 @@ function initMenu($menuArray, $controllerName, $isSubUrl, $isShowIcon=false, $is
             echo '<div class="xl-common-heading" role="heading" aria-level="2">'.Html::encode($menuArray['label']).'</div>';
         } else {
             $menuIcon = $isCommonChild ? xlCommonMenuIcon($menuArray['label']) : null;
-            echo '<a href="'.$url.'" class="'.$class.'">'.($menuIcon ?? ($isShowIcon ? '<i class="fa '.$icon.'" aria-hidden="true"></i>' : '')).'<span>'.Html::encode($menuArray['label']).'</span></a>';
+            echo '<a href="'.Html::encode($url).'" class="'.$class.'">'.($menuIcon ?? ($isShowIcon ? '<i class="fa '.$icon.'" aria-hidden="true"></i>' : '')).'<span>'.Html::encode($menuArray['label']).'</span></a>';
+            if ($isFavoriteCandidate) {
+                echo '<button type="button" class="xl-menu-favorite-toggle" data-favorite-url="'.Html::encode($url).'" aria-pressed="false" aria-label="加入常用功能" title="加入常用功能"><i class="fa fa-star-o" aria-hidden="true"></i></button>';
+            }
         }
 
         if (isset($menuArray['items'])) {
@@ -228,6 +275,9 @@ function initMenu($menuArray, $controllerName, $isSubUrl, $isShowIcon=false, $is
             {
                 echo initMenu($item, $controllerName, $isSubUrl, true, $isCommonMenu);
             }
+            if ($isCommonMenu) {
+                echo '<li class="xl-custom-common-group" id="xl-custom-common-group" hidden><div class="xl-custom-common-heading">自定义快捷入口</div><ul class="sub" id="xl-custom-common-items"></ul></li>';
+            }
             echo '</ul>';
         }
 
@@ -235,6 +285,26 @@ function initMenu($menuArray, $controllerName, $isSubUrl, $isShowIcon=false, $is
     }
 
 }
+
+$this->registerCss(<<<'CSS'
+.xl-admin-shell .xl-menu-favorite-item { position: relative; }
+.xl-admin-shell ul.sidebar-menu .xl-menu-favorite-item > a { padding-right: 42px; }
+.xl-admin-shell .xl-menu-favorite-toggle {
+    position: absolute; top: 50%; right: 5px; z-index: 2; display: inline-grid;
+    width: 30px; height: 30px; place-items: center; transform: translateY(-50%);
+    padding: 0; border: 1px solid transparent; border-radius: 8px;
+    background: transparent; color: var(--xl-muted); font-size: 14px; cursor: pointer;
+}
+.xl-admin-shell .xl-menu-favorite-toggle:hover,
+.xl-admin-shell .xl-menu-favorite-toggle[aria-pressed="true"] {
+    border-color: var(--xl-border); background: var(--xl-item-active); color: var(--xl-accent);
+}
+.xl-admin-shell .xl-menu-favorite-toggle:focus-visible { outline: 2px solid var(--xl-accent); outline-offset: 1px; }
+.xl-admin-shell .xl-custom-common-group { margin-top: 8px !important; padding-top: 8px !important; border-top: 1px solid var(--xl-border); }
+.xl-admin-shell .xl-custom-common-heading { padding: 5px 12px; color: var(--xl-muted); font-size: 11px; font-weight: 700; }
+.xl-admin-shell #xl-custom-common-items > li { position: relative; }
+CSS
+);
 
 ?>
 <?php $this->beginPage() ?>
@@ -271,10 +341,11 @@ function initMenu($menuArray, $controllerName, $isSubUrl, $isShowIcon=false, $is
             </div>
             <!-- sidebar menu start-->
             <ul class="sidebar-menu" id="nav-accordion">
-                <li>
+                <li class="xl-menu-favorite-item">
                     <a class="<?=($controllerName == 'site' ? 'active' : '')?>" href="<?=Url::home()?>">
                         <span><?=Yii::t('admin', 'dashboard')?></span>
                     </a>
+                    <button type="button" class="xl-menu-favorite-toggle" data-favorite-url="<?=Html::encode(Url::home())?>" aria-pressed="false" aria-label="加入常用功能" title="加入常用功能"><i class="fa fa-star-o" aria-hidden="true"></i></button>
                 </li>
                 <?php
                     if(isset($menuRows)){
@@ -482,6 +553,103 @@ function initMenu($menuArray, $controllerName, $isSubUrl, $isShowIcon=false, $is
 <div id="update-password-content">
 <?php Modal::end(); ?>
 
+<script>
+    (function () {
+        var customGroup = document.getElementById('xl-custom-common-group');
+        var customItems = document.getElementById('xl-custom-common-items');
+        var controls = Array.prototype.slice.call(document.querySelectorAll('.xl-menu-favorite-toggle'));
+        if (!customGroup || !customItems || controls.length === 0) {
+            return;
+        }
+
+        var storageKey = 'xl-common-menu-favorites-v1-<?= (int)Yii::$app->user->id ?>';
+        var linksByUrl = new Map();
+        controls.forEach(function (control) {
+            var listItem = control.closest('li');
+            var link = listItem ? listItem.querySelector(':scope > a') : null;
+            var url = control.getAttribute('data-favorite-url');
+            if (link && url && !linksByUrl.has(url)) {
+                linksByUrl.set(url, link);
+            }
+        });
+
+        var favorites = [];
+        try {
+            var stored = JSON.parse(localStorage.getItem(storageKey) || '[]');
+            if (Array.isArray(stored)) {
+                favorites = stored.filter(function (url, index) {
+                    return typeof url === 'string' && linksByUrl.has(url) && stored.indexOf(url) === index;
+                });
+            }
+        } catch (error) {}
+
+        function renderFavorites() {
+            customItems.replaceChildren();
+            favorites.forEach(function (url) {
+                var sourceLink = linksByUrl.get(url);
+                if (!sourceLink) {
+                    return;
+                }
+
+                var listItem = document.createElement('li');
+                listItem.className = 'xl-menu-favorite-item';
+                var link = sourceLink.cloneNode(true);
+                link.classList.remove('active');
+                listItem.appendChild(link);
+
+                var removeButton = document.createElement('button');
+                removeButton.type = 'button';
+                removeButton.className = 'xl-menu-favorite-toggle';
+                removeButton.setAttribute('data-favorite-url', url);
+                removeButton.setAttribute('aria-pressed', 'true');
+                removeButton.setAttribute('aria-label', '从常用功能移除快捷入口');
+                removeButton.setAttribute('title', '从常用功能移除快捷入口');
+                removeButton.innerHTML = '<i class="fa fa-times" aria-hidden="true"></i>';
+                listItem.appendChild(removeButton);
+                customItems.appendChild(listItem);
+            });
+
+            customGroup.hidden = customItems.children.length === 0;
+            customGroup.style.display = customGroup.hidden ? 'none' : '';
+            controls.forEach(function (control) {
+                var isFavorite = favorites.indexOf(control.getAttribute('data-favorite-url')) !== -1;
+                control.setAttribute('aria-pressed', isFavorite ? 'true' : 'false');
+                control.setAttribute('aria-label', isFavorite ? '已加入常用功能，点击移除' : '加入常用功能');
+                control.setAttribute('title', isFavorite ? '已加入常用功能，点击移除' : '加入常用功能');
+                var icon = control.querySelector('i');
+                if (icon) {
+                    icon.className = isFavorite ? 'fa fa-star' : 'fa fa-star-o';
+                }
+            });
+        }
+
+        document.addEventListener('click', function (event) {
+            var control = event.target.closest('.xl-menu-favorite-toggle');
+            if (!control) {
+                return;
+            }
+
+            event.preventDefault();
+            event.stopPropagation();
+            var url = control.getAttribute('data-favorite-url');
+            var index = favorites.indexOf(url);
+            if (index === -1) {
+                if (linksByUrl.has(url)) {
+                    favorites.push(url);
+                }
+            } else {
+                favorites.splice(index, 1);
+            }
+
+            try {
+                localStorage.setItem(storageKey, JSON.stringify(favorites));
+            } catch (error) {}
+            renderFavorites();
+        });
+
+        renderFavorites();
+    })();
+</script>
 <script>
 $('#updatePassword').click(function () {
     $('#update-password-modal').modal('show');

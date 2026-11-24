@@ -4,7 +4,7 @@ namespace backend\controllers;
 
 use Yii;
 use izyue\admin\controllers\LogController as BaseAdminLogController;
-use izyue\admin\models\searchs\Log as LogSearch;
+use backend\models\searchs\AdminLogSearch;
 use yii\web\ForbiddenHttpException;
 use yii\web\Response;
 
@@ -26,7 +26,7 @@ class AdminLogController extends BaseAdminLogController
 
     public function actionIndex()
     {
-        $searchModel = new LogSearch();
+        $searchModel = new AdminLogSearch();
         $dataProvider = $searchModel->search(Yii::$app->request->getQueryParams());
 
         return $this->render('@backend/views/admin-log/index', [
