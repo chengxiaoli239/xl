@@ -60,6 +60,10 @@ checkView(strpos($overview, 'id="nm-owner"') !== false
     && strpos($overview, 'id="nm-save-history-retention"') !== false
     && strpos($overview, 'aria-label="导入号码方案" hidden') !== false,
     'admin overview selector or read-only state is missing');
+checkView(strpos($overview, 'name="nm-filter-odd-position" value="1" checked') !== false
+    && strpos($overview, 'name="nm-filter-odd-position" value="4" checked') !== false
+    && strpos($overview, 'name="nm-filter-big-mode" value="2"') !== false,
+    'number-filter position and take/exclude checkbox controls are missing');
 checkView(strpos($overview, 'member &lt;test&gt;') !== false
     && strpos($overview, 'member <test>') === false,
     'account name was not escaped');

@@ -107,17 +107,27 @@ class NumberMonitorBetConfig
 
         $ladder = [];
         foreach ($parts as $amount) {
-            if (!is_scalar($amount) || !preg_match('/^(?:0|[1-9][0-9]*)(?:\.[0-9])?$/D', trim((string)$amount))) {
+            if (!is_scalar($amount)) {
                 throw new InvalidArgumentException('投注梯度金额格式无效');
             }
-            $amount = (float)$amount;
-            if ($amount < 0.1) {
+            $amountString = trim((string)$amount);
+            if (is_float($amount)) {
+                $tenths = $amount * 10;
+                if (!is_finite($tenths) || abs($tenths - round($tenths)) > 0.0000001) {
+                    throw new InvalidArgumentException('投注梯度金额格式无效');
+                }
+                $amountString = number_format(round($tenths) / 10, 1, '.', '');
+            } elseif (!preg_match('/^(?:0|[1-9][0-9]*)(?:\.[0-9])?$/D', $amountString)) {
+                throw new InvalidArgumentException('投注梯度金额格式无效');
+            }
+            $amountValue = (float)$amountString;
+            if ($amountValue < 0.1) {
                 throw new InvalidArgumentException('三定、四定单注金额须至少 0.1 元');
             }
-            if ($hasTwoDigitScheme && ($amount < 1 || floor($amount) !== $amount)) {
+            if ($hasTwoDigitScheme && ($amountValue < 1 || floor($amountValue) !== $amountValue)) {
                 throw new InvalidArgumentException('二定单注金额须为至少 1 元的整数');
             }
-            $ladder[] = number_format($amount, 2, '.', '');
+            $ladder[] = number_format($amountValue, 2, '.', '');
         }
 
         return $ladder;

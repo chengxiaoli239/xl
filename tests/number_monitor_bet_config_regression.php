@@ -32,6 +32,29 @@ $bet = NumberMonitorBetConfig::normalize([
 ]);
 checkNumberMonitorBetConfig($bet['ladder'] === ['0.10', '0.20', '0.30'],
     'decimal ladder values must be normalized to cents');
+$typedLadder = NumberMonitorBetConfig::normalize([
+    'mode' => 'bet',
+    'ladder' => '0.1-0.2-0.3',
+], [['fixed_count' => 4]]);
+checkNumberMonitorBetConfig($typedLadder['ladder'] === ['0.10', '0.20', '0.30'],
+    'the ladder format shown in the import dialog must be accepted');
+$jsonFloatLadder = NumberMonitorBetConfig::normalize([
+    'mode' => 'bet',
+    'ladder' => [0.1, 0.2, 0.1 + 0.2],
+], [['fixed_count' => 4]]);
+checkNumberMonitorBetConfig($jsonFloatLadder['ladder'] === ['0.10', '0.20', '0.30'],
+    'JSON float serialization noise must normalize to the intended tenth');
+$floatPrecisionRejected = false;
+try {
+    NumberMonitorBetConfig::normalize([
+        'mode' => 'bet',
+        'ladder' => [0.15],
+    ], [['fixed_count' => 4]]);
+} catch (InvalidArgumentException $exception) {
+    $floatPrecisionRejected = strpos($exception->getMessage(), '格式无效') !== false;
+}
+checkNumberMonitorBetConfig($floatPrecisionRejected,
+    'float normalization must not round invalid hundredth precision');
 checkNumberMonitorBetConfig($bet['filters']['position_limits'] === ['1' => '012', '2' => '35'],
     'position limits must normalize by digit position');
 checkNumberMonitorBetConfig($bet['real_period_cap'] === 75000,

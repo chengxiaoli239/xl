@@ -241,11 +241,16 @@ $stateJson = Json::htmlEncode($dashboard);
                                 ] as [$filterKey, $filterLabel, $obtainLabel, $excludeLabel]): ?>
                                     <div class="nm-config-filter-mode" role="group" aria-label="<?= Html::encode($filterLabel) ?>">
                                         <span class="nm-config-filter-label"><?= Html::encode($filterLabel) ?></span>
-                                        <div class="nm-config-segment nm-config-filter-segment" role="group" aria-label="<?= Html::encode($filterLabel) ?>">
-                                            <label><input type="checkbox" name="nm-filter-<?= Html::encode($filterKey) ?>-mode" value="2"><span><?= Html::encode($obtainLabel) ?></span></label>
-                                            <label><input type="checkbox" name="nm-filter-<?= Html::encode($filterKey) ?>-mode" value="1"><span><?= Html::encode($excludeLabel) ?></span></label>
+                                        <div class="nm-config-filter-actions" role="group" aria-label="<?= Html::encode($filterLabel) ?>方式">
+                                            <label class="nm-config-checkbox-option"><input type="checkbox" name="nm-filter-<?= Html::encode($filterKey) ?>-mode" value="2"><span><?= Html::encode($obtainLabel) ?></span></label>
+                                            <label class="nm-config-checkbox-option"><input type="checkbox" name="nm-filter-<?= Html::encode($filterKey) ?>-mode" value="1"><span><?= Html::encode($excludeLabel) ?></span></label>
                                         </div>
-                                        <small>位置 <input id="nm-filter-<?= Html::encode($filterKey) ?>-positions" type="text" value="1,2,3,4" placeholder="1,2,3,4" aria-label="<?= Html::encode($filterLabel) ?>位置"></small>
+                                        <div class="nm-config-filter-positions" role="group" aria-label="<?= Html::encode($filterLabel) ?>位置">
+                                            <span>位置</span>
+                                            <?php foreach ([1, 2, 3, 4] as $position): ?>
+                                                <label class="nm-config-checkbox-option"><input type="checkbox" name="nm-filter-<?= Html::encode($filterKey) ?>-position" value="<?= $position ?>" checked><span><?= $position ?></span></label>
+                                            <?php endforeach; ?>
+                                        </div>
                                     </div>
                                 <?php endforeach; ?>
                                 <div class="nm-config-recent-draws" role="group" aria-label="最近开奖过滤">
@@ -692,6 +697,21 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-segment label+label:be
 .nm-import-config-close{width:44px;font-size:11px;font-weight:650;line-height:1}
 .nm-config-inline-limit .nm-config-input-wrap b{padding-left:4px;line-height:1;white-space:nowrap}
 @media(max-width:760px){.nm-config-trigger-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px}.nm-config-trigger-controls .nm-config-continue{min-height:0;padding:8px 7px;gap:6px}.nm-config-trigger-controls .nm-config-continue input{width:15px;height:15px}.nm-config-trigger-controls .nm-config-continue strong{font-size:10px}.nm-config-trigger-controls .nm-config-continue small{font-size:10px}.nm-config-misses-field{gap:5px}.nm-config-ladder-field{margin-top:9px}}
+.nm-config-filter-mode{display:grid;grid-template-columns:max-content max-content minmax(0,1fr);align-items:center;gap:6px 9px;width:100%;max-width:none;justify-content:stretch}
+.nm-config-filter-actions,.nm-config-filter-positions{display:flex;align-items:center;gap:7px;min-width:0}
+.nm-config-filter-positions{justify-content:flex-end}
+.nm-config-filter-positions>span{color:#8591a5;font-size:10px;font-weight:450}
+.nm-config-checkbox-option{display:inline-flex;align-items:center;gap:4px;margin:0;color:#66758b;font-size:10px;font-weight:600;white-space:nowrap;cursor:pointer}
+.nm-config-checkbox-option input{appearance:none;display:grid;flex:none;width:14px;height:14px;place-items:center;margin:0;border:1px solid #bcc8da;border-radius:4px;background:#fff;cursor:pointer}
+.nm-config-checkbox-option input:checked{border-color:#315efb;background:#315efb}
+.nm-config-checkbox-option input:checked:after{content:'✓';color:#fff;font-size:10px;font-weight:800;line-height:1}
+.nm-config-checkbox-option input:focus-visible{outline:2px solid #315efb;outline-offset:2px}
+.nm-config-filter-positions .nm-config-checkbox-option{gap:3px}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-checkbox-option{color:#d0d9e7}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-checkbox-option input{border-color:#58677b;background:#202d3e}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-checkbox-option input:checked{border-color:#647ce0;background:#647ce0}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{color:#9aa9bd}
+@media(max-width:760px){.nm-config-filter-grid{grid-template-columns:minmax(0,1fr)}.nm-config-filter-mode{grid-template-columns:max-content max-content minmax(0,1fr);gap:6px}.nm-config-filter-actions,.nm-config-filter-positions{gap:6px}.nm-config-checkbox-option{gap:3px;font-size:10px}}
 </style>
 
 <script>
@@ -1077,7 +1097,7 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-segment label+label:be
         if (!raw || parts.length > 100 || parts.some(function (value) { return !/^\d+(?:\.\d)?$/.test(value) || Number(value) <= 0; })) {
             return {error:'请用英文横杠填写 1 至 100 个金额，精确到 0.1 元，例如 0.1-0.2-0.3'};
         }
-        return {values:parts.map(Number)};
+        return {parts:parts, values:parts.map(Number)};
     }
 
     function updateBetLadderPreview() {
@@ -1159,10 +1179,13 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-segment label+label:be
         if (positions && !/^(?:千|百|十|个)\s*[:：]\s*[0-9]{1,10}(?:\s+(?:千|百|十|个)\s*[:：]\s*[0-9]{1,10})*$/.test(positions)) {
             throw new Error('位置数字请按“千:012 百:35”格式填写');
         }
-        function readFilterMode(name, positionsId, label) {
+        function readFilterMode(name, positionsName, label) {
             var selectedMode = document.querySelector('input[name="' + name + '"]:checked');
             var mode = selectedMode ? selectedMode.value : '';
-            var selectedPositions = document.getElementById(positionsId).value.trim();
+            var selectedPositions = Array.prototype.map.call(
+                document.querySelectorAll('input[name="' + positionsName + '"]:checked'),
+                function (input) { return input.value; }
+            ).join(',');
             if (mode && !/^[1-4](?:\s*,\s*[1-4])*$/.test(selectedPositions)) {
                 throw new Error(label + '位置请填写 1,2,3,4 中的号码');
             }
@@ -1172,10 +1195,10 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-segment label+label:be
             var selected = document.querySelector('input[name="nm-filter-type-' + typeKey + '"]:checked');
             return selected ? Number(selected.value) : null;
         }
-        var oddFilter = readFilterMode('nm-filter-odd-mode', 'nm-filter-odd-positions', '单双筛选');
-        var evenFilter = readFilterMode('nm-filter-even-mode', 'nm-filter-even-positions', '单双筛选');
-        var bigFilter = readFilterMode('nm-filter-big-mode', 'nm-filter-big-positions', '大小筛选');
-        var smallFilter = readFilterMode('nm-filter-small-mode', 'nm-filter-small-positions', '大小筛选');
+        var oddFilter = readFilterMode('nm-filter-odd-mode', 'nm-filter-odd-position', '单双筛选');
+        var evenFilter = readFilterMode('nm-filter-even-mode', 'nm-filter-even-position', '单双筛选');
+        var bigFilter = readFilterMode('nm-filter-big-mode', 'nm-filter-big-position', '大小筛选');
+        var smallFilter = readFilterMode('nm-filter-small-mode', 'nm-filter-small-position', '大小筛选');
         var isTest = document.querySelector('input[name="nm-bet-is-test"]:checked').value === '1';
         var startTime = document.getElementById('nm-real-bet-start').value;
         var endTime = document.getElementById('nm-real-bet-end').value;
@@ -1183,7 +1206,7 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-segment label+label:be
         return {
             mode:'bet',
             trigger_misses:triggerMisses,
-            ladder:ladder.values,
+            ladder:ladder.parts,
             continue_after_ladder:document.getElementById('nm-bet-continue-after-ladder').checked ? 1 : 0,
             is_test:isTest ? 1 : 0,
             bet_direct:Number(document.querySelector('input[name="nm-bet-direct"]:checked').value),
@@ -1736,6 +1759,7 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-segment label+label:be
         if (!selectedOption || selectedOption.tagName !== 'INPUT'
             || selectedOption.type !== 'checkbox'
             || selectedOption.name.indexOf('nm-filter-') !== 0
+            || selectedOption.name.indexOf('-position') !== -1
             || !selectedOption.checked) {
             return;
         }
