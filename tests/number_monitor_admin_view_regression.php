@@ -62,7 +62,11 @@ checkView(strpos($overview, 'id="nm-owner"') !== false
     'admin overview selector or read-only state is missing');
 checkView(strpos($overview, 'name="nm-filter-odd-position" value="1" checked') !== false
     && strpos($overview, 'name="nm-filter-odd-position" value="4" checked') !== false
-    && strpos($overview, 'name="nm-filter-big-mode" value="2"') !== false,
+    && strpos($overview, 'name="nm-filter-big-mode" value="2"') !== false
+    && strpos($overview, 'aria-label="单数"') !== false
+    && strpos($overview, 'aria-label="双数"') !== false
+    && strpos($overview, 'aria-label="大数"') !== false
+    && strpos($overview, 'aria-label="小数"') !== false,
     'number-filter position and take/exclude checkbox controls are missing');
 checkView(strpos($overview, 'member &lt;test&gt;') !== false
     && strpos($overview, 'member <test>') === false,

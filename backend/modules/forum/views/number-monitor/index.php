@@ -234,10 +234,10 @@ $stateJson = Json::htmlEncode($dashboard);
                                 <label class="nm-config-field"><span>排除数字</span><input id="nm-filter-exclude-digits" type="text" maxlength="10" placeholder="例：024"><small>号码中出现这些数字时排除</small></label>
                                 <label class="nm-config-field"><span>和值范围</span><span class="nm-config-range"><input id="nm-filter-sum-min" type="number" min="0" max="36" placeholder="最小"><b>至</b><input id="nm-filter-sum-max" type="number" min="0" max="36" placeholder="最大"></span></label>
                                 <?php foreach ([
-                                    ['odd', '单数筛选', '取单', '除单'],
-                                    ['even', '双数筛选', '取双', '除双'],
-                                    ['big', '大数筛选', '取大', '除大'],
-                                    ['small', '小数筛选', '取小', '除小'],
+                                    ['odd', '单数', '取单', '除单'],
+                                    ['even', '双数', '取双', '除双'],
+                                    ['big', '大数', '取大', '除大'],
+                                    ['small', '小数', '取小', '除小'],
                                 ] as [$filterKey, $filterLabel, $obtainLabel, $excludeLabel]): ?>
                                     <div class="nm-config-filter-mode" role="group" aria-label="<?= Html::encode($filterLabel) ?>">
                                         <span class="nm-config-filter-label"><?= Html::encode($filterLabel) ?></span>
@@ -697,9 +697,9 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-segment label+label:be
 .nm-import-config-close{width:44px;font-size:11px;font-weight:650;line-height:1}
 .nm-config-inline-limit .nm-config-input-wrap b{padding-left:4px;line-height:1;white-space:nowrap}
 @media(max-width:760px){.nm-config-trigger-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px}.nm-config-trigger-controls .nm-config-continue{min-height:0;padding:8px 7px;gap:6px}.nm-config-trigger-controls .nm-config-continue input{width:15px;height:15px}.nm-config-trigger-controls .nm-config-continue strong{font-size:10px}.nm-config-trigger-controls .nm-config-continue small{font-size:10px}.nm-config-misses-field{gap:5px}.nm-config-ladder-field{margin-top:9px}}
-.nm-config-filter-mode{display:grid;grid-template-columns:max-content max-content minmax(0,1fr);align-items:center;gap:6px 9px;width:100%;max-width:none;justify-content:stretch}
+.nm-config-filter-mode{display:grid;grid-template-columns:max-content max-content max-content;align-items:center;gap:5px;width:max-content;max-width:100%;justify-content:start}
 .nm-config-filter-actions,.nm-config-filter-positions{display:flex;align-items:center;gap:7px;min-width:0}
-.nm-config-filter-positions{justify-content:flex-end}
+.nm-config-filter-positions{justify-content:flex-start}
 .nm-config-filter-positions>span{color:#8591a5;font-size:10px;font-weight:450}
 .nm-config-checkbox-option{display:inline-flex;align-items:center;gap:4px;margin:0;color:#66758b;font-size:10px;font-weight:600;white-space:nowrap;cursor:pointer}
 .nm-config-checkbox-option input{appearance:none;display:grid;flex:none;width:14px;height:14px;place-items:center;margin:0;border:1px solid #bcc8da;border-radius:4px;background:#fff;cursor:pointer}
@@ -711,7 +711,7 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-checkbox-option{color:
 html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-checkbox-option input{border-color:#58677b;background:#202d3e}
 html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-checkbox-option input:checked{border-color:#647ce0;background:#647ce0}
 html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{color:#9aa9bd}
-@media(max-width:760px){.nm-config-filter-grid{grid-template-columns:minmax(0,1fr)}.nm-config-filter-mode{grid-template-columns:max-content max-content minmax(0,1fr);gap:6px}.nm-config-filter-actions,.nm-config-filter-positions{gap:6px}.nm-config-checkbox-option{gap:3px;font-size:10px}}
+@media(max-width:760px){.nm-config-filter-grid{grid-template-columns:minmax(0,1fr)}.nm-config-filter-mode{grid-template-columns:max-content max-content max-content;gap:5px}.nm-config-filter-actions,.nm-config-filter-positions{gap:5px}.nm-config-checkbox-option{gap:3px;font-size:10px}}
 </style>
 
 <script>
