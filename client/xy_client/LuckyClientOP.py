@@ -550,7 +550,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             self.account_display_name = os.environ.get(
                 'LUCKY5_ACCOUNT_DISPLAY_NAME', self.account_key
             )
-            self.local_betting_enabled = os.environ.get('LUCKY5_IS_LOCAL_BET') == '1'
+            self.local_betting_enabled = os.environ.get('LUCKY5_IS_LOCAL_BET') in ('1', '2')
             # print('accountInfo', self.wp_account, self.wp_domain, self.wp_password)
             
             # 初始化浏览器和端口管理器（在access_token设置后）
@@ -5666,6 +5666,8 @@ def main(existing_app=None):
             lambda: SystemsUsers.getNowKjDataTimer2(mainWindow),
             30,
         )
+        from xy_client.services.Lucky5.core.monitor_login import createMonitorBetLoginCheck
+        manager.add_task('monitorBetLoginCheck', createMonitorBetLoginCheck(mainWindow), 30)
         # manager.add_task('refreshTimer', createRefreshTimer(mainWindow, 300), 30)  # 定时刷新页面
         manager.add_task('getUserBetDescByApi', createGetUserBetDescByApi(mainWindow, 5), 30)  # 日志搜集 - 接口
         

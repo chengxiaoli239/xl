@@ -200,6 +200,27 @@ def getAccountByToken(token=''):
     return data
 
 
+def getLocalMonitorBetLoginRequired(token=''):
+    """Return whether this local client has an active real monitor bet plan."""
+    access_token_value = token if token else access_token
+    if not access_token_value:
+        return False
+
+    try:
+        response = requests.post(
+            robot_domain + '/api/index/monitor-bet-login-required',
+            data=json.dumps({'access_token': access_token_value}),
+            headers={'content-type': 'application/json'},
+            proxies={},
+            timeout=5,
+            verify=False,
+        )
+        data = response.json()
+        return data.get('status') == 200 and data.get('required') is True
+    except Exception:
+        return False
+
+
 # 推送错误日志
 def pushErrorLog(qihao='', access_token='', lottery_type=8, err_log=None):
     if err_log is None:
