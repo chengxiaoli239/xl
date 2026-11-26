@@ -68,6 +68,9 @@ checkView(strpos($overview, 'name="nm-filter-odd-position" value="1" checked') !
     && strpos($overview, 'aria-label="大数"') !== false
     && strpos($overview, 'aria-label="小数"') !== false,
     'number-filter position and take/exclude checkbox controls are missing');
+checkView(strpos($overview, 'if (positionLimitsEdited)') !== false
+    && strpos($overview, "getElementById('nm-filter-positions').addEventListener('input'") !== false,
+    'untouched optional position input must not block saving the monitor settings');
 checkView(strpos($overview, 'id="nm-stop-profit" type="number" min="0" step="0.01" value="100000"') !== false
     && strpos($overview, 'id="nm-stop-loss" type="number" min="0" step="0.01" value="100000"') !== false,
     'single-scheme stop profit and stop loss defaults must be 100000');

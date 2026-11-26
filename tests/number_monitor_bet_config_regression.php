@@ -38,6 +38,25 @@ $typedLadder = NumberMonitorBetConfig::normalize([
 ], [['fixed_count' => 4]]);
 checkNumberMonitorBetConfig($typedLadder['ladder'] === ['0.10', '0.20', '0.30'],
     'the ladder format shown in the import dialog must be accepted');
+$optionalFilters = NumberMonitorBetConfig::normalize([
+    'mode' => 'bet',
+    'ladder' => ['0.1'],
+    'filters' => [
+        'position_limits' => [],
+        'odd_sel' => null,
+        'odd_pos' => '1,2,3,4',
+        'even_sel' => null,
+        'even_pos' => '1,2,3,4',
+        'big_sel' => null,
+        'big_pos' => '1,2,3,4',
+        'small_sel' => null,
+        'small_pos' => '1,2,3,4',
+    ],
+], [['fixed_count' => 4]]);
+checkNumberMonitorBetConfig($optionalFilters['filters']['position_limits'] === []
+    && $optionalFilters['filters']['odd_sel'] === null
+    && $optionalFilters['filters']['odd_pos'] === '',
+    'opening optional filters without selecting a mode or position limit must not require extra input');
 $jsonFloatLadder = NumberMonitorBetConfig::normalize([
     'mode' => 'bet',
     'ladder' => [0.1, 0.2, 0.1 + 0.2],

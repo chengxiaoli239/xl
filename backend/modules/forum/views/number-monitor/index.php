@@ -734,6 +734,7 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{
     var folderPreviewEntries = [];
     var previewed = false;
     var previewSchemes = [];
+    var positionLimitsEdited = false;
     var busy = false;
     var loadingData = false;
     var pollTimer = null;
@@ -1175,9 +1176,14 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{
         if (!Number.isInteger(realPeriodCap) || realPeriodCap < 1 || realPeriodCap > 1000000000) {
             throw new Error('每期真实投注上限须为 1 到 1,000,000,000 元的整数');
         }
-        var positions = document.getElementById('nm-filter-positions').value.trim();
+        var positionsInput = document.getElementById('nm-filter-positions');
+        var positions = positionsInput.value.trim();
         if (positions && !/^(?:千|百|十|个)\s*[:：]\s*[0-9]{1,10}(?:\s+(?:千|百|十|个)\s*[:：]\s*[0-9]{1,10})*$/.test(positions)) {
-            throw new Error('位置数字请按“千:012 百:35”格式填写');
+            if (positionLimitsEdited) {
+                throw new Error('位置数字请按“千:012 百:35”格式填写');
+            }
+            positionsInput.value = '';
+            positions = '';
         }
         function readFilterMode(name, positionsName, label) {
             var selectedMode = document.querySelector('input[name="' + name + '"]:checked');
@@ -1771,6 +1777,9 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{
         radio.addEventListener('change', updateRealWindowVisibility);
     });
     document.getElementById('nm-bet-ladder').addEventListener('input', updateBetLadderPreview);
+    document.getElementById('nm-filter-positions').addEventListener('input', function () {
+        positionLimitsEdited = true;
+    });
 
     document.getElementById('nm-board').addEventListener('click', function (event) {
         var ownerButton = event.target.closest('button[data-owner-uid]');

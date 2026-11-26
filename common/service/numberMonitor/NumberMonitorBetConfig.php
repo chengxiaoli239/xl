@@ -140,7 +140,14 @@ class NumberMonitorBetConfig
         }
 
         $positionLimits = [];
-        $rawPositions = trim((string)($filters['position_limits'] ?? ''));
+        $rawPositionValue = $filters['position_limits'] ?? '';
+        if ($rawPositionValue === null || $rawPositionValue === false || $rawPositionValue === []) {
+            $rawPositionValue = '';
+        }
+        if (!is_scalar($rawPositionValue)) {
+            throw new InvalidArgumentException('位置数字设置无效');
+        }
+        $rawPositions = trim((string)$rawPositionValue);
         if ($rawPositions !== '') {
             $tokens = preg_split('/\s+/u', $rawPositions, -1, PREG_SPLIT_NO_EMPTY);
             foreach ($tokens as $token) {
