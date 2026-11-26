@@ -288,8 +288,8 @@ $stateJson = Json::htmlEncode($dashboard);
                             <div><h3 id="nm-config-risk-title">止盈止损与限额</h3><p>触发后只暂停投注，号码监控继续运行</p></div>
                         </div>
                         <div class="nm-config-single-risk-row">
-                            <label class="nm-config-inline-limit"><span>单套止盈</span><span class="nm-config-input-wrap"><input id="nm-stop-profit" type="number" min="0" step="0.01" placeholder="不设置"><b>元</b></span></label>
-                            <label class="nm-config-inline-limit"><span>单套止损</span><span class="nm-config-input-wrap"><input id="nm-stop-loss" type="number" min="0" step="0.01" placeholder="不设置"><b>元</b></span></label>
+                            <label class="nm-config-inline-limit"><span>单套止盈</span><span class="nm-config-input-wrap"><input id="nm-stop-profit" type="number" min="0" step="0.01" value="100000"><b>元</b></span></label>
+                            <label class="nm-config-inline-limit"><span>单套止损</span><span class="nm-config-input-wrap"><input id="nm-stop-loss" type="number" min="0" step="0.01" value="100000"><b>元</b></span></label>
                         </div>
                         <details class="nm-config-group-risk"><summary>设置整体止盈止损</summary><div class="nm-config-single-risk-row nm-config-group-risk-row"><label class="nm-config-inline-limit"><span>整体止盈</span><span class="nm-config-input-wrap"><input id="nm-group-stop-profit" type="number" min="0" step="0.01" placeholder="不设置"><b>元</b></span></label><label class="nm-config-inline-limit"><span>整体止损</span><span class="nm-config-input-wrap"><input id="nm-group-stop-loss" type="number" min="0" step="0.01" placeholder="不设置"><b>元</b></span></label></div></details>
                         <label class="nm-config-cap"><span><i class="fa fa-lock" aria-hidden="true"></i>真实投注每期上限</span><span class="nm-config-cap-input"><b>¥</b><input id="nm-real-period-cap" type="number" min="1" max="1000000000" step="1" value="<?= (int)$realPeriodCap ?>" inputmode="numeric"></span><small>账号级总额，超限跳过当期并提示</small></label>

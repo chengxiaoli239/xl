@@ -68,6 +68,9 @@ checkView(strpos($overview, 'name="nm-filter-odd-position" value="1" checked') !
     && strpos($overview, 'aria-label="大数"') !== false
     && strpos($overview, 'aria-label="小数"') !== false,
     'number-filter position and take/exclude checkbox controls are missing');
+checkView(strpos($overview, 'id="nm-stop-profit" type="number" min="0" step="0.01" value="100000"') !== false
+    && strpos($overview, 'id="nm-stop-loss" type="number" min="0" step="0.01" value="100000"') !== false,
+    'single-scheme stop profit and stop loss defaults must be 100000');
 checkView(strpos($overview, 'member &lt;test&gt;') !== false
     && strpos($overview, 'member <test>') === false,
     'account name was not escaped');

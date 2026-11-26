@@ -44,6 +44,12 @@ $jsonFloatLadder = NumberMonitorBetConfig::normalize([
 ], [['fixed_count' => 4]]);
 checkNumberMonitorBetConfig($jsonFloatLadder['ladder'] === ['0.10', '0.20', '0.30'],
     'JSON float serialization noise must normalize to the intended tenth');
+$decimalStringLadder = NumberMonitorBetConfig::normalize([
+    'mode' => 'bet',
+    'ladder' => ['0.10', '0.20', '0.30000000000000004'],
+], [['fixed_count' => 4]]);
+checkNumberMonitorBetConfig($decimalStringLadder['ladder'] === ['0.10', '0.20', '0.30'],
+    'decimal strings equivalent to tenths must normalize despite extra zeroes or float serialization tails');
 $floatPrecisionRejected = false;
 try {
     NumberMonitorBetConfig::normalize([

@@ -112,15 +112,15 @@ class NumberMonitorBetConfig
             }
             $amountString = trim((string)$amount);
             if (is_float($amount)) {
-                $tenths = $amount * 10;
-                if (!is_finite($tenths) || abs($tenths - round($tenths)) > 0.0000001) {
-                    throw new InvalidArgumentException('投注梯度金额格式无效');
-                }
-                $amountString = number_format(round($tenths) / 10, 1, '.', '');
-            } elseif (!preg_match('/^(?:0|[1-9][0-9]*)(?:\.[0-9])?$/D', $amountString)) {
+            } elseif (!preg_match('/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/D', $amountString)) {
                 throw new InvalidArgumentException('投注梯度金额格式无效');
             }
-            $amountValue = (float)$amountString;
+            $amountNumber = (float)$amountString;
+            $tenths = $amountNumber * 10;
+            if (!is_finite($tenths) || abs($tenths - round($tenths)) > 0.00000001) {
+                throw new InvalidArgumentException('投注梯度金额格式无效');
+            }
+            $amountValue = round($tenths) / 10;
             if ($amountValue < 0.1) {
                 throw new InvalidArgumentException('三定、四定单注金额须至少 0.1 元');
             }
