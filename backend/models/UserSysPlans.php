@@ -14,6 +14,8 @@ use Yii;
  * @property string $account 账号名称
  * @property int $playway 投注方式:1二字定2三字定3四字定
  * @property int $status 状态:0关闭1开启
+ * @property int $is_number_monitor 是否为号码监控专用隐藏计划
+ * @property int|null $number_monitor_scheme_id 号码监控方案ID
  * @property double $single 投注倍数(元/注)
  * @property string $singles 翻倍梯度
  * @property int $tz_type 投注类型:1大小单双三字定2大小三字定3单双三字定
@@ -274,7 +276,7 @@ class UserSysPlans extends \common\models\base\BaseModel
     public function rules()
     {
         return [
-            [['is_parent', 'uid', 'playway', 'status', 'tz_type', 'bet_direct', 'buy_type', 'nums', 'sel_same', 'is_custom', 'is_test', 'is_batch_simulate', 'is_profits_record', 'is_area_profits', 'is_init_perdate', 'lottery_type', 'plan_type', 'tz_sort', 'created_at', 'updated_at'], 'integer'],
+            [['is_parent', 'uid', 'playway', 'status', 'tz_type', 'bet_direct', 'buy_type', 'nums', 'sel_same', 'is_custom', 'is_test', 'is_batch_simulate', 'is_profits_record', 'is_area_profits', 'is_init_perdate', 'lottery_type', 'plan_type', 'is_number_monitor', 'number_monitor_scheme_id', 'tz_sort', 'created_at', 'updated_at'], 'integer'],
             [['uid', 'account', 'single', 'created_at', 'updated_at'], 'required'],
             [['single', 'take_profits', 'stop_loss', 'current_profits'], 'number'],
             [['update_time'], 'safe'],

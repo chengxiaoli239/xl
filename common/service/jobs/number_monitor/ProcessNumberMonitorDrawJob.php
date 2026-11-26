@@ -26,6 +26,10 @@ class ProcessNumberMonitorDrawJob extends CommonJob
         $lotteryType = (int)($params['lotteryType'] ?? $this->lotteryType);
         try {
             $processed = NumberMonitorService::processPendingDraws($lotteryType);
+            if ($lotteryType === \common\service\lottery\CommonLotteryService::LOTTERY_TYPE_LUCKY5) {
+                NumberMonitorService::queuePendingBetDrawEvents();
+                NumberMonitorService::queuePendingBetPlacements();
+            }
             if ($processed > 0 && NumberMonitorService::hasPendingDraws($lotteryType)
                 && !push_queue_monitor(self::class, [
                     'lotteryType' => $lotteryType,

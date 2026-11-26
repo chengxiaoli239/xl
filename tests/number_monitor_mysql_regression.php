@@ -13,6 +13,7 @@ require dirname(__DIR__) . '/vendor/yiisoft/yii2/Yii.php';
 require dirname(__DIR__) . '/common/config/bootstrap.php';
 require dirname(__DIR__) . '/console/migrations/m261115_000001_create_number_monitor_tables.php';
 require dirname(__DIR__) . '/console/migrations/m261115_000002_add_occurrence_count_to_number_monitor_patterns.php';
+require dirname(__DIR__) . '/console/migrations/m261125_000001_add_number_monitor_betting.php';
 
 use backend\models\NumberMonitorFile;
 use backend\models\NumberMonitorPattern;
@@ -52,11 +53,111 @@ $db->createCommand()->createTable('{{%ssc_kj_data}}', [
     'kj_code' => 'VARCHAR(8) NOT NULL',
     'code_4n_str' => 'VARCHAR(24) NOT NULL',
     'date' => 'DATE NOT NULL',
+    'created_at' => 'INT NOT NULL DEFAULT 0',
 ])->execute();
+$db->createCommand()->createTable('{{%user_sys_plans}}', [
+    'id' => 'INT NOT NULL AUTO_INCREMENT PRIMARY KEY',
+    'uid' => 'INT NOT NULL DEFAULT 0',
+    'plan_type' => 'INT NOT NULL DEFAULT 0',
+    'status' => 'TINYINT NOT NULL DEFAULT 0',
+    'tz_sites' => 'VARCHAR(100) NOT NULL DEFAULT ""',
+    'is_test' => 'TINYINT NOT NULL DEFAULT 1',
+    'is_batch_simulate' => 'TINYINT NOT NULL DEFAULT 0',
+])->execute();
+$db->createCommand()->createTable('{{%tz_systems}}', [
+    'id' => 'INT NOT NULL PRIMARY KEY',
+    'status' => 'TINYINT NOT NULL DEFAULT 1',
+])->execute();
+$db->createCommand()->createTable('{{%tz_systems_users}}', [
+    'id' => 'INT NOT NULL AUTO_INCREMENT PRIMARY KEY',
+    'uid' => 'INT NOT NULL',
+    'tz_system_id' => 'INT NOT NULL',
+    'status' => 'TINYINT NOT NULL DEFAULT 1',
+    'is_auto_login' => 'TINYINT NOT NULL DEFAULT 1',
+    'ssc_domain' => 'VARCHAR(100) NOT NULL DEFAULT "https://test.invalid"',
+    'is_local_bet' => 'TINYINT NOT NULL DEFAULT 0',
+    'username' => 'VARCHAR(80) NOT NULL DEFAULT "test"',
+    'account' => 'VARCHAR(80) NOT NULL DEFAULT "test"',
+    'access_token' => 'VARCHAR(100) NOT NULL DEFAULT ""',
+])->execute();
+$db->createCommand()->insert('{{%tz_systems}}', ['id' => 9, 'status' => 1])->execute();
 $migration = new m261115_000001_create_number_monitor_tables();
 $migration->safeUp();
 $migration = new m261115_000002_add_occurrence_count_to_number_monitor_patterns();
 $migration->safeUp();
+$migration = new m261125_000001_add_number_monitor_betting();
+$migration->safeUp();
+
+function addLoginTestPlan($db, int $uid, int $systemId, array $attributes = []): int
+{
+    $defaults = [
+        'uid' => $uid,
+        'plan_type' => 0,
+        'status' => 0,
+        'tz_sites' => (string)$systemId,
+        'is_test' => 1,
+        'is_batch_simulate' => 0,
+        'is_number_monitor' => 0,
+        'number_monitor_scheme_id' => null,
+    ];
+    $db->createCommand()->insert('{{%user_sys_plans}}', array_merge($defaults, $attributes))->execute();
+    return (int)$db->getLastInsertID();
+}
+
+function addLoginTestMonitorPlan($db, int $uid, int $systemId, bool $isTest, int $groupStatus = 1, int $fileStatus = 1): int
+{
+    $now = time();
+    $batchToken = 'monitor-login-' . $uid;
+    $db->createCommand()->insert('{{%number_monitor_files}}', [
+        'uid' => $uid,
+        'lottery_type' => 8,
+        'name' => 'login-test.txt',
+        'status' => $fileStatus,
+        'scheme_count' => 1,
+        'created_at' => $now,
+        'updated_at' => $now,
+    ])->execute();
+    $fileId = (int)$db->getLastInsertID();
+    $db->createCommand()->insert('{{%number_monitor_bet_groups}}', [
+        'uid' => $uid,
+        'lottery_type' => 8,
+        'batch_token' => $batchToken,
+        'settings_hash' => hash('sha256', $batchToken),
+        'name' => 'login-test',
+        'status' => $groupStatus,
+        'created_at' => $now,
+        'updated_at' => $now,
+    ])->execute();
+    $groupId = (int)$db->getLastInsertID();
+    $planId = addLoginTestPlan($db, $uid, $systemId, [
+        'is_test' => $isTest ? 1 : 0,
+        'is_number_monitor' => 1,
+    ]);
+    $db->createCommand()->insert('{{%number_monitor_schemes}}', [
+        'file_id' => $fileId,
+        'bet_group_id' => $groupId,
+        'bet_plan_id' => $planId,
+        'source_hash' => hash('sha256', $batchToken),
+        'bet_mode' => 1,
+        'bet_config' => json_encode(['mode' => 'bet', 'is_test' => $isTest ? 1 : 0]),
+        'bet_state' => \backend\models\NumberMonitorScheme::BET_STATE_WAITING,
+        'bet_updated_at' => $now,
+        'batch_token' => $batchToken,
+        'uid' => $uid,
+        'lottery_type' => 8,
+        'line_no' => 1,
+        'title' => 'monitor-login-test',
+        'fixed_count' => 4,
+        'pattern_count' => 1,
+        'created_at' => $now,
+        'updated_at' => $now,
+    ])->execute();
+    $schemeId = (int)$db->getLastInsertID();
+    $db->createCommand()->update('{{%user_sys_plans}}', [
+        'number_monitor_scheme_id' => $schemeId,
+    ], ['id' => $planId])->execute();
+    return $planId;
+}
 
 function addMonitorDraw($db, $qihao, $code)
 {
@@ -67,6 +168,7 @@ function addMonitorDraw($db, $qihao, $code)
         'kj_code' => $code,
         'code_4n_str' => implode(',', str_split(substr($code, 0, 4))),
         'date' => '2026-11-15',
+        'created_at' => time(),
     ])->execute();
 }
 
@@ -255,5 +357,51 @@ checkMonitor($additionalFile['scheme_count'] === 15 && $additionalFile['pattern_
     'account import exceeded the former 100000 pattern limit');
 checkMonitor((int)NumberMonitorScheme::find()->where(['uid' => 124])->sum('pattern_count') === 180000,
     'account pattern total did not preserve duplicate occurrences');
+
+checkMonitor(!\common\service\CommonService::hasRealPlansActiveSys(9, 9001)
+    && !\common\service\CommonService::hasPlansActiveSys(9, 9001),
+    'a user with no plans must not qualify for automatic login');
+addLoginTestPlan($db, 9002, 9, ['status' => 1, 'is_test' => 1]);
+checkMonitor(!\common\service\CommonService::hasRealPlansActiveSys(9, 9002),
+    'a simulation-only plan must not qualify for automatic login');
+addLoginTestMonitorPlan($db, 9003, 9, true);
+checkMonitor(!\common\service\CommonService::hasRealPlansActiveSys(9, 9003)
+    && !\common\service\CommonService::hasPlansActiveSys(9, 9003),
+    'a simulated number-monitor bet must not qualify for automatic login');
+addLoginTestMonitorPlan($db, 9004, 9, false);
+checkMonitor(\common\service\CommonService::hasRealPlansActiveSys(9, 9004)
+    && \common\service\CommonService::hasPlansActiveSys(9, 9004),
+    'an active real number-monitor bet must qualify for automatic login');
+addLoginTestMonitorPlan($db, 9005, 9, false, 0, 1);
+checkMonitor(!\common\service\CommonService::hasRealPlansActiveSys(9, 9005),
+    'a paused number-monitor bet group must not qualify for automatic login');
+addLoginTestPlan($db, 9006, 9, ['status' => 1, 'is_test' => 0]);
+checkMonitor(\common\service\CommonService::hasRealPlansActiveSys(9, 9006),
+    'an existing active real plan must retain automatic-login eligibility');
+addLoginTestMonitorPlan($db, 9007, 9, false);
+addLoginTestMonitorPlan($db, 9008, 9, false);
+addLoginTestMonitorPlan($db, 9009, 9, true);
+$db->createCommand()->batchInsert(
+    '{{%tz_systems_users}}',
+    ['uid', 'tz_system_id', 'status', 'is_auto_login', 'is_local_bet', 'access_token'],
+    [[9001, 9, 1, 1, 0, 'login-test-token-9001'], [9002, 9, 1, 1, 0, 'login-test-token-9002'],
+        [9003, 9, 1, 1, 0, 'login-test-token-9003'], [9004, 9, 1, 1, 0, 'login-test-token-9004'],
+        [9005, 9, 1, 1, 0, 'login-test-token-9005'], [9006, 9, 1, 1, 0, 'login-test-token-9006'],
+        [9007, 9, 1, 0, 0, 'login-test-token-9007'], [9008, 9, 1, 1, 1, 'login-test-token-9008'],
+        [9009, 9, 1, 1, 1, 'login-test-token-9009']]
+)->execute();
+$candidateUids = array_map('intval', \common\service\index\CrontabIndexService::autoLoginCandidateQuery()
+    ->select('u.uid')->column());
+sort($candidateUids);
+checkMonitor($candidateUids === [9004, 9006],
+    'automatic login candidates must include active real monitor bets and exclude monitoring-only/simulation users');
+$localLoginRequired = \backend\service\UserService::isLocalMonitorBetLoginRequired([
+    'access_token' => 'login-test-token-9008',
+]);
+$localLoginNotRequired = \backend\service\UserService::isLocalMonitorBetLoginRequired([
+    'access_token' => 'login-test-token-9009',
+]);
+checkMonitor($localLoginRequired['required'] === true && $localLoginNotRequired['required'] === false,
+    'local client login must be requested only for active real monitor betting');
 
 echo "number_monitor_mysql_regression: OK (1000 schemes, 10000 active patterns, duplicate counts and 180000 imported patterns, draw {$elapsedMs} ms)\n";

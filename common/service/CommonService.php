@@ -5,6 +5,9 @@ use backend\models\BetErrorPlansTask;
 use backend\models\BettingRecords;
 use backend\models\CodeTypes;
 use backend\models\LotteryType;
+use backend\models\NumberMonitorBetGroup;
+use backend\models\NumberMonitorFile;
+use backend\models\NumberMonitorScheme;
 use backend\models\TzSystems;
 use backend\models\TzSystemsUsers;
 use backend\models\TzTypes;
@@ -1035,23 +1038,48 @@ class  CommonService{
      * @return int
      */
     public static function hasPlansActiveSys($tz_system_id = 9, $uid=''){
-        $where = ['AND', ['=', 'tz_sites', $tz_system_id], ['=', 'uid', $uid], ['=', 'status', 1]];
+        $where = ['AND', ['=', 'tz_sites', $tz_system_id], ['=', 'uid', $uid], ['=', 'status', 1], ['=', 'is_number_monitor', 0]];
         $row = UserSysPlans::find()->where($where)->one();
 
-        $flag = !empty($row) ? 1 : 0;
-
-        return $flag;
+        return !empty($row) || self::hasRealMonitorBetPlanActiveSys((int)$tz_system_id, (int)$uid);
     }
 
     public static function hasRealPlansActiveSys($tz_system_id = 9, $uid=''){
-        return UserSysPlans::find()->where([
+        $hasRegularPlan = UserSysPlans::find()->where([
             'uid'=>$uid,
             'status'=>1,
+            'is_number_monitor'=>0,
             'is_test'=>0,
             'is_batch_simulate'=>0,
         ])->andWhere('FIND_IN_SET(:tz_system_id, tz_sites)', [
             ':tz_system_id'=>(int)$tz_system_id,
         ])->exists();
+
+        return $hasRegularPlan || self::hasRealMonitorBetPlanActiveSys((int)$tz_system_id, (int)$uid);
+    }
+
+    public static function hasRealMonitorBetPlanActiveSys(int $tzSystemId, int $uid): bool
+    {
+        if ($tzSystemId <= 0 || $uid <= 0) {
+            return false;
+        }
+
+        return UserSysPlans::find()->alias('p')
+            ->innerJoin(['s' => NumberMonitorScheme::tableName()], 's.id = p.number_monitor_scheme_id AND s.uid = p.uid')
+            ->innerJoin(['f' => NumberMonitorFile::tableName()], 'f.id = s.file_id AND f.uid = s.uid')
+            ->innerJoin(['g' => NumberMonitorBetGroup::tableName()], 'g.id = s.bet_group_id AND g.uid = s.uid')
+            ->where([
+                'p.uid' => $uid,
+                'p.is_number_monitor' => 1,
+                'p.is_test' => 0,
+                'p.is_batch_simulate' => 0,
+                's.bet_mode' => 1,
+                's.bet_state' => [NumberMonitorScheme::BET_STATE_WAITING, NumberMonitorScheme::BET_STATE_ACTIVE],
+                'f.status' => 1,
+                'g.status' => NumberMonitorBetGroup::STATUS_ACTIVE,
+            ])->andWhere('FIND_IN_SET(:tz_system_id, p.tz_sites)', [
+                ':tz_system_id' => $tzSystemId,
+            ])->exists();
     }
 
     /**
@@ -1060,7 +1088,7 @@ class  CommonService{
      * @return int
      */
     public static function hasPlansActiveLottery($lottery_types = [], $proxy_type=1){
-        $where = ['AND', ['IN', 'p.lottery_type', $lottery_types], ['=', 'p.status', 1], ['=', 'u.proxy_type', $proxy_type], ['=', 'p.is_test', 0], ['=', 'u.is_use_proxy', 1]];
+        $where = ['AND', ['IN', 'p.lottery_type', $lottery_types], ['=', 'p.status', 1], ['=', 'p.is_number_monitor', 0], ['=', 'u.proxy_type', $proxy_type], ['=', 'p.is_test', 0], ['=', 'u.is_use_proxy', 1]];
         $row = UserSysPlans::find()->alias('p')->select(['p.*'])
             ->leftJoin('{{%tz_systems_users}} u', 'p.uid=u.uid')
             ->where($where)->one();
@@ -1076,7 +1104,7 @@ class  CommonService{
      * @return int
      */
     public static function hasPlansActive($lottery_type = DEFAULT_LOTTERY_TYPE){
-        $where = ['AND', ['=', 'lottery_type', $lottery_type], ['=', 'status', 1]];
+        $where = ['AND', ['=', 'lottery_type', $lottery_type], ['=', 'status', 1], ['=', 'is_number_monitor', 0]];
         $row = UserSysPlans::find()->where($where)->one();
 
         $flag = !empty($row) ? 1 : 0;

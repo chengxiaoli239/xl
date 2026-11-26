@@ -151,7 +151,7 @@ class PlanProfitStatGroupService
             throw new \InvalidArgumentException('分组不存在');
         }
         $plans = UserSysPlans::find()
-            ->where(['id' => $planIds, 'uid' => $ownerUid, 'lottery_type' => $group->lottery_type])
+            ->where(['id' => $planIds, 'uid' => $ownerUid, 'lottery_type' => $group->lottery_type, 'is_number_monitor' => 0])
             ->indexBy('id')
             ->all();
         if (count($plans) !== count($planIds)) {

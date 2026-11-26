@@ -187,9 +187,16 @@ class IndexController extends Controller
         $post = \Yii::$app->request->post();
 
         $rst = UserService::getUserInfoByToken($post);
-        Tool_Common::log('/client_xy/'.__FUNCTION__, 'INFO', '获取用信息接口', ['account'=>$this->TzSystemsUsers['username'], 'post'=>$post, 'rst'=>$rst]);
+        Tool_Common::log('/client_xy/'.__FUNCTION__, 'INFO', '获取用信息接口', ['status'=>$rst['status'] ?? 0]);
 
         return $rst;
+    }
+
+    public function actionMonitorBetLoginRequired(){
+        \Yii::$app->response->format = \yii\web\Response::FORMAT_JSON;
+        $post = \Yii::$app->request->post();
+
+        return UserService::isLocalMonitorBetLoginRequired($post);
     }
 
     public function actionUpdateClientLoginFlag(){
@@ -197,7 +204,10 @@ class IndexController extends Controller
         $post = \Yii::$app->request->post();
 
         $rst = UserService::updateClientLoginFlag($post['access_token'], $post['flag']);
-        Tool_Common::log('/client_xy/'.__FUNCTION__, 'INFO', '获取用信息接口', ['account'=>$this->TzSystemsUsers['username'], 'post'=>$post, 'rst'=>$rst]);
+        Tool_Common::log('/client_xy/'.__FUNCTION__, 'INFO', '更新客户端登录状态', [
+            'flag' => (int)($post['flag'] ?? 0),
+            'status' => $rst['status'] ?? 0,
+        ]);
 
         return $rst;
     }

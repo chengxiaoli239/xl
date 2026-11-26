@@ -18,6 +18,10 @@ class NumberMonitorController extends Controller
             foreach (array_keys(NumberMonitorService::lotteryTypeOptions()) as $lotteryType) {
                 $lotteryType = (int)$lotteryType;
                 try {
+                    if ($lotteryType === \common\service\lottery\CommonLotteryService::LOTTERY_TYPE_LUCKY5) {
+                        NumberMonitorService::queuePendingBetDrawEvents();
+                        NumberMonitorService::queuePendingBetPlacements();
+                    }
                     if (!NumberMonitorService::hasActiveMonitoringFiles($lotteryType)) {
                         $scheduledThrough[$lotteryType] = 0;
                         continue;

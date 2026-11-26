@@ -1275,6 +1275,9 @@ class NumService extends BaseService {
         if(isset($codes_hz['type_4'])){
             $where = array_merge($where, [['=', 'type_4', $codes_hz['type_4']]]);
         }
+        if(isset($codes_hz['type_4s'])){
+            $where = array_merge($where, [['=', 'type_4s', $codes_hz['type_4s']]]);
+        }
         # 4、双双重
         if(isset($codes_hz['type_22'])){
             $where = array_merge($where, [['=', 'type_22', $codes_hz['type_22']]]);
@@ -1503,7 +1506,7 @@ class NumService extends BaseService {
         }
 
         # 三定、四定 "含" 除、取
-        if(in_array($code_type, [3,4]) && !empty(trim((string)$codes_hz['arise_in'])) && in_array($codes_hz['arise_in_sel'], [1, 2])){
+        if(in_array($code_type, [3,4]) && trim((string)$codes_hz['arise_in']) !== '' && in_array($codes_hz['arise_in_sel'], [1, 2])){
             $lenAriseIn = strlen($codes_hz['arise_in']); # 含的个数
             $tmpAriseInType = $codes_hz['arise_in_sel'];
             if($tmpAriseInType == 1){ # 除

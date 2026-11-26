@@ -25,7 +25,7 @@ class UserSysPlansService extends ClientsBaseService{
         $datas = $m->get($mkey);
         if(empty($datas)){
             $ADMIN_ACCESS_TOKEN = BetService::getConfig('ADMIN_ACCESS_TOKEN'); # 管理员token
-            $where = ['AND',['<>', 'status', -2], '1=1'];
+            $where = ['AND',['<>', 'status', -2], ['=', 'is_number_monitor', 0], '1=1'];
             if($ADMIN_ACCESS_TOKEN != $token){
                 $where = array_merge($where, [['=', 'uid', $uid]]);
             }
@@ -42,7 +42,7 @@ class UserSysPlansService extends ClientsBaseService{
      * @return string
      */
     public static function buildUserKey(){
-        $mkey = 'get'.self::$module_key.'Lists_key';
+        $mkey = 'get'.self::$module_key.'Lists_without_monitor_v1_key';
 
         return $mkey;
     }

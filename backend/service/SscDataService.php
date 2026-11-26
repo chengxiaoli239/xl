@@ -2196,7 +2196,7 @@ class SscDataService extends BaseService {
             $current_kj_qihao = $qihao?:HN0898Service::getCurrentQihao($lottery_type);
 
             //$planIds = UserSysPlans::find()->select('id')->where(['status'=>1])->column();
-            $planIdData = UserSysPlans::find()->select(['uid', 'id'])->where(['status'=>1])->asArray()->all();
+            $planIdData = UserSysPlans::find()->select(['uid', 'id'])->where(['status'=>1, 'is_number_monitor'=>0])->asArray()->all();
             // 使用 ArrayHelper 提取 uid 和 id 的集合
             $userIds = array_unique(ArrayHelper::getColumn($planIdData, 'uid'));
             $planIds = array_unique(ArrayHelper::getColumn($planIdData, 'id'));
@@ -2206,7 +2206,7 @@ class SscDataService extends BaseService {
             //$bets = SscDataService::isZjBeforeData($lottery_type);
 
             $t1 = microtime(true);
-            $UserSysPlans = UserSysPlans::find()->where($where)->andWhere(['=', 'lottery_type', $lottery_type]);
+            $UserSysPlans = UserSysPlans::find()->where($where)->andWhere(['=', 'lottery_type', $lottery_type])->andWhere(['is_number_monitor'=>0]);
             foreach ($UserSysPlans->each(10) as $UserSysPlan){
                 try {
                     $Rkey = __FUNCTION__.'_redis_op_plan_0_1_3_5_'.$lottery_type.'_'.$UserSysPlan->id;
@@ -2337,7 +2337,7 @@ class SscDataService extends BaseService {
             $fb_plan_types = SscDataService::$fb_plan_types;
             $logArr = [];
             $where = ['AND', ['IN', 'plan_type', $fb_plan_types], ['=', 'status', 1], ['=', 'is_batch_simulate', 0], ['=', 'lottery_type', $lottery_type]];
-            $UserSysPlans = UserSysPlans::find()->where($where);
+            $UserSysPlans = UserSysPlans::find()->where($where)->andWhere(['is_number_monitor'=>0]);
             foreach ($UserSysPlans->each(10) as $UserSysPlan){
                 try {
                     $Rkey = __FUNCTION__.'_redis_op_plan_'.implode('_', $fb_plan_types).'_'.$lottery_type.'_'.$UserSysPlan->id;
@@ -2479,7 +2479,7 @@ class SscDataService extends BaseService {
                 ]],
                 ['=', 'status', 1], ['=', 'lottery_type', $lottery_type]
             ];
-            $UserSysPlans = UserSysPlans::find()->where($where);
+            $UserSysPlans = UserSysPlans::find()->where($where)->andWhere(['is_number_monitor'=>0]);
             foreach ($UserSysPlans->each(10) as $UserSysPlan){
                 try {
                     switch ($UserSysPlan->plan_type){
@@ -2527,7 +2527,7 @@ class SscDataService extends BaseService {
             # plan_type:7 中则继续投否则反买
             $logArr = [];
             $where = ['AND', ['IN', 'plan_type', [7]], ['=', 'status', 1], ['=', 'is_batch_simulate', 0], ['=', 'lottery_type', $lottery_type]];
-            $UserSysPlans = UserSysPlans::find()->where($where);
+            $UserSysPlans = UserSysPlans::find()->where($where)->andWhere(['is_number_monitor'=>0]);
             foreach ($UserSysPlans->each(10) as $UserSysPlan){
                 try {
                     $Rkey = __FUNCTION__.'_redis_op_plan_7_'.$lottery_type.'_'.$UserSysPlan->id;
@@ -2555,7 +2555,7 @@ class SscDataService extends BaseService {
             # 玩法类型，号码导入:tz_type \Yii::$app->params['IMPORT_CODES_TYPES']
             $logArr = [];
             $where = ['AND', ['IN', 'tz_type', \Yii::$app->params['IMPORT_CODES_TYPES']], ['=', 'status', 1], ['=', 'is_batch_simulate', 0], ['=', 'lottery_type', $lottery_type]];
-            $UserSysPlans = UserSysPlans::find()->where($where);
+            $UserSysPlans = UserSysPlans::find()->where($where)->andWhere(['is_number_monitor'=>0]);
             $historyKjData = NumCodeService::getKjData($current_kj_qihao, $lottery_type);
             foreach ($UserSysPlans->each(10) as $UserSysPlan){
                 try {

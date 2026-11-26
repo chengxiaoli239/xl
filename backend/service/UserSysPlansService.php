@@ -8,6 +8,8 @@
  */
 
 namespace backend\service;
+
+use common\service\numberMonitor\NumberMonitorBetConfig;
 use backend\models\CodeTypes;
 use backend\models\CodeTypesQuery;
 use backend\models\ImportPlanCodes;
@@ -1177,6 +1179,21 @@ class UserSysPlansService extends BaseService {
 
         $code_types = [1=>2, 2=>3, 3=>4]; # playway:code_type
         $codes = explode('@',$data->codes);
+        if ((int)$plan->is_number_monitor === 1 && !empty($hzArr['monitor_bet_config'])) {
+            if (NumberMonitorBetConfig::hasPlanFilters($hzArr)) {
+                $filterCodes = array_map(static function ($code) {
+                    return str_replace(',', '', (string)$code);
+                }, $codes);
+                $filtered = NumService::getCodesKuaiXuan($hzArr, $code_types[$plan->playway], $filterCodes, $plan->lottery_type);
+                $filterLookup = array_fill_keys(array_map(static function ($code) {
+                    return str_replace(',', '', (string)$code);
+                }, $filtered), true);
+                $codes = array_values(array_filter($codes, static function ($code) use ($filterLookup) {
+                    return isset($filterLookup[str_replace(',', '', (string)$code)]);
+                }));
+            }
+            return $codes;
+        }
         if(
             (isset($hzArr['filters']['is_filter']) && $hzArr['filters']['is_filter'] == 1) OR # 1、排除前x期
             (isset($hzArr['filter_dates']['is_filter_date']) && $hzArr['filter_dates']['is_filter_date'] == 1) OR # 2、排除前x天同期

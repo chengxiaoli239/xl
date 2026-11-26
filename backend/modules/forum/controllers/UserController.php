@@ -193,7 +193,7 @@ class UserController extends BaseController
         try {
             $planRows = UserSysPlans::find()
                 ->select(['id', 'tz_sites'])
-                ->where(['uid' => $uid])
+                ->where(['uid' => $uid, 'is_number_monitor' => 0])
                 ->andWhere('FIND_IN_SET(:tz_system_id, tz_sites) > 0', [':tz_system_id' => $tzSystemId])
                 ->asArray()
                 ->all();

@@ -10,6 +10,7 @@ use yii\helpers\Url;
 /* @var $dashboard array */
 /* @var $isSuperAdmin bool */
 /* @var $historyRetentionDays int */
+/* @var $realPeriodCap int */
 /* @var $ownerUid int */
 /* @var $ownUid int */
 /* @var $csrfToken string */
@@ -20,6 +21,7 @@ $stateJson = Json::htmlEncode($dashboard);
 <section class="number-monitor wrapper site-min-height"
          id="number-monitor"
          data-lottery-type="<?= (int)$lotteryType ?>"
+         data-bet-enabled="<?= (int)$lotteryType === 8 ? '1' : '0' ?>"
          data-owner-uid="<?= (int)$ownerUid ?>"
          data-own-uid="<?= (int)$ownUid ?>"
          data-admin-view="<?= $isSuperAdmin ? '1' : '0' ?>"
@@ -148,6 +150,151 @@ $stateJson = Json::htmlEncode($dashboard);
                 <button type="button" id="nm-scheme-next">下一页</button>
                 <button type="button" id="nm-scheme-last">尾页</button>
                 <label id="nm-pattern-page-controls">每页 <select id="nm-scheme-page-size" aria-label="每页号码数量"><option value="100">100</option><option value="200">200</option><option value="400" selected>400</option><option value="1000">1000</option></select> 个</label>
+            </footer>
+        </section>
+    </div>
+    <div class="nm-import-config-dialog" id="nm-import-config-dialog" hidden>
+        <div class="nm-import-config-backdrop" data-close-import-config="1"></div>
+        <section class="nm-import-config-panel" role="dialog" aria-modal="true" aria-labelledby="nm-import-config-title" tabindex="-1">
+            <header class="nm-import-config-header">
+                <div class="nm-import-config-icon"><i class="fa fa-sliders" aria-hidden="true"></i></div>
+                <div class="nm-import-config-heading">
+                    <p class="nm-import-config-eyebrow">监控方案设置</p>
+                    <h2 id="nm-import-config-title">导入配置</h2>
+                    <p id="nm-import-config-summary">确认识别结果，并设置监控方式</p>
+                </div>
+                <button type="button" id="nm-import-config-close" class="nm-import-config-close" aria-label="关闭设置">关闭</button>
+            </header>
+            <div class="nm-import-config-content">
+                <section class="nm-config-section nm-config-mode-section" aria-labelledby="nm-config-mode-title">
+                    <div class="nm-config-section-heading">
+                        <span class="nm-config-step">01</span>
+                        <div><h3 id="nm-config-mode-title">运行方式</h3><p>先选择本次导入的用途</p></div>
+                    </div>
+                    <div class="nm-config-mode-cards" role="radiogroup" aria-label="运行方式">
+                        <label class="nm-config-mode-card selected" data-mode-card="monitor">
+                            <input type="radio" name="nm-import-mode" value="monitor" checked>
+                            <span class="nm-config-mode-symbol"><i class="fa fa-eye" aria-hidden="true"></i></span>
+                            <span class="nm-config-mode-copy"><strong>仅监控</strong><small>逐期开奖，查看连中与连错</small></span>
+                            <i class="fa fa-check-circle nm-config-mode-check" aria-hidden="true"></i>
+                        </label>
+                        <label class="nm-config-mode-card" data-mode-card="bet">
+                            <input type="radio" name="nm-import-mode" value="bet">
+                            <span class="nm-config-mode-symbol bet"><i class="fa fa-bolt" aria-hidden="true"></i></span>
+                            <span class="nm-config-mode-copy"><strong>遗漏投注</strong><small>达到遗漏期数后按梯度执行</small></span>
+                            <i class="fa fa-check-circle nm-config-mode-check" aria-hidden="true"></i>
+                        </label>
+                    </div>
+                </section>
+
+                <div id="nm-bet-config-fields" class="nm-bet-config-fields" hidden>
+                    <section class="nm-config-section" aria-labelledby="nm-config-trigger-title">
+                        <div class="nm-config-section-heading">
+                            <span class="nm-config-step">02</span>
+                            <div><h3 id="nm-config-trigger-title">投注节奏</h3><p>每套号码独立跟踪遗漏与梯度</p></div>
+                        </div>
+                        <div class="nm-config-trigger-controls">
+                            <label class="nm-config-check nm-config-continue"><input id="nm-bet-continue-after-ladder" type="checkbox"><span><strong>梯度走完仍未中时继续投注</strong><small>默认关闭，走完后暂停投注，监控继续</small></span></label>
+                            <label class="nm-config-field nm-config-misses-field"><span>连续错满</span><span class="nm-config-input-wrap"><input id="nm-bet-trigger-misses" type="number" min="1" max="10000" step="1" value="1" inputmode="numeric"><b>期后启投</b></span></label>
+                        </div>
+                        <label class="nm-config-field nm-config-ladder-field"><span>每期金额梯度</span><input id="nm-bet-ladder" type="text" inputmode="decimal" value="0.1-0.2-0.3" autocomplete="off" aria-describedby="nm-bet-ladder-help"><small id="nm-bet-ladder-help">用英文横杠分隔，每个号码每期金额</small></label>
+                        <div id="nm-bet-ladder-preview" class="nm-bet-ladder-preview" aria-live="polite"></div>
+                    </section>
+
+                    <section class="nm-config-section" aria-labelledby="nm-config-execution-title">
+                        <div class="nm-config-section-heading">
+                            <span class="nm-config-step">03</span>
+                            <div><h3 id="nm-config-execution-title">执行与方向</h3><p>真实投注按个人信息中的下注位置执行</p></div>
+                        </div>
+                        <div class="nm-config-grid nm-config-grid-two">
+                            <fieldset class="nm-config-fieldset"><legend>执行模式</legend><div class="nm-config-segment" role="radiogroup" aria-label="执行模式"><label><input type="radio" name="nm-bet-is-test" value="1" checked><span>模拟</span></label><label><input type="radio" name="nm-bet-is-test" value="0"><span>真实</span></label></div></fieldset>
+                            <fieldset class="nm-config-fieldset"><legend>投注方向</legend><div class="nm-config-segment" role="radiogroup" aria-label="投注方向"><label><input type="radio" name="nm-bet-direct" value="1" checked><span>正投</span></label><label><input type="radio" name="nm-bet-direct" value="2"><span>反投</span></label></div></fieldset>
+                        </div>
+                        <div id="nm-real-bet-window" class="nm-config-real-window" hidden>
+                            <div class="nm-config-real-badge"><i class="fa fa-shield" aria-hidden="true"></i><span>仅在设定时间窗内真实下单，窗外按模拟记录</span></div>
+                            <div class="nm-config-grid nm-config-grid-two">
+                                <label class="nm-config-field"><span>真实投注开始</span><input id="nm-real-bet-start" type="time" value="00:00"></label>
+                                <label class="nm-config-field"><span>真实投注结束</span><input id="nm-real-bet-end" type="time" value="23:59"></label>
+                            </div>
+                        </div>
+                        <div class="nm-config-account-note"><i class="fa fa-link" aria-hidden="true"></i><span>盘口账号与客户端/云端执行方式沿用“个人信息”设置</span></div>
+                    </section>
+
+                    <section class="nm-config-section nm-config-filter-section">
+                        <details class="nm-config-filter-details">
+                            <summary class="nm-config-filter-summary">
+                                <span class="nm-config-step">04</span>
+                                <span class="nm-config-filter-heading-copy"><strong>号码筛选</strong><small>基于导入号码过滤，重复号码次数保持不变</small></span>
+                                <span class="nm-config-filter-toggle"><i class="fa fa-filter" aria-hidden="true"></i>展开筛选条件<i class="fa fa-chevron-down nm-config-filter-chevron" aria-hidden="true"></i></span>
+                            </summary>
+                            <div class="nm-config-filter-content">
+                            <div class="nm-config-filter-grid">
+                                <label class="nm-config-field"><span>位置数字限制</span><input id="nm-filter-positions" type="text" placeholder="例：千位 012，百位 35" autocomplete="off"><small>按“千:012 百:35”填写，空白位置不筛选</small></label>
+                                <label class="nm-config-field"><span>包含数字</span><input id="nm-filter-include-digits" type="text" maxlength="10" placeholder="例：135"><small>要求号码中包含这些数字</small></label>
+                                <label class="nm-config-field"><span>排除数字</span><input id="nm-filter-exclude-digits" type="text" maxlength="10" placeholder="例：024"><small>号码中出现这些数字时排除</small></label>
+                                <label class="nm-config-field"><span>和值范围</span><span class="nm-config-range"><input id="nm-filter-sum-min" type="number" min="0" max="36" placeholder="最小"><b>至</b><input id="nm-filter-sum-max" type="number" min="0" max="36" placeholder="最大"></span></label>
+                                <?php foreach ([
+                                    ['odd', '单数筛选', '取单', '除单'],
+                                    ['even', '双数筛选', '取双', '除双'],
+                                    ['big', '大数筛选', '取大', '除大'],
+                                    ['small', '小数筛选', '取小', '除小'],
+                                ] as [$filterKey, $filterLabel, $obtainLabel, $excludeLabel]): ?>
+                                    <div class="nm-config-filter-mode" role="group" aria-label="<?= Html::encode($filterLabel) ?>">
+                                        <span class="nm-config-filter-label"><?= Html::encode($filterLabel) ?></span>
+                                        <div class="nm-config-segment nm-config-filter-segment" role="group" aria-label="<?= Html::encode($filterLabel) ?>">
+                                            <label><input type="checkbox" name="nm-filter-<?= Html::encode($filterKey) ?>-mode" value="2"><span><?= Html::encode($obtainLabel) ?></span></label>
+                                            <label><input type="checkbox" name="nm-filter-<?= Html::encode($filterKey) ?>-mode" value="1"><span><?= Html::encode($excludeLabel) ?></span></label>
+                                        </div>
+                                        <small>位置 <input id="nm-filter-<?= Html::encode($filterKey) ?>-positions" type="text" value="1,2,3,4" placeholder="1,2,3,4" aria-label="<?= Html::encode($filterLabel) ?>位置"></small>
+                                    </div>
+                                <?php endforeach; ?>
+                                <div class="nm-config-recent-draws" role="group" aria-label="最近开奖过滤">
+                                    <span class="nm-config-filter-label">排除最近开奖</span>
+                                    <div class="nm-config-segment nm-config-filter-segment" role="group" aria-label="排除期数">
+                                        <?php foreach ([1, 2, 3] as $drawCount): ?>
+                                            <label><input type="checkbox" name="nm-filter-recent-draws" value="<?= $drawCount ?>"><span><?= $drawCount ?>期</span></label>
+                                        <?php endforeach; ?>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="nm-config-type-grid" role="group" aria-label="号码类型筛选">
+                                <?php foreach ([
+                                    ['2', '双重'], ['3', '三重'], ['4', '四重'], ['22', '双双重'],
+                                    ['2b', '两兄弟'], ['22b', '双两兄弟'], ['3b', '三兄弟'], ['4b', '四兄弟'],
+                                    ['3n-2b', '三现'], ['4s', '四双'],
+                                ] as [$typeKey, $typeLabel]): ?>
+                                    <div class="nm-config-type-field" role="group" aria-label="<?= Html::encode($typeLabel) ?>">
+                                        <span class="nm-config-type-label"><?= Html::encode($typeLabel) ?></span>
+                                        <div class="nm-config-type-options" role="group" aria-label="<?= Html::encode($typeLabel) ?>筛选">
+                                            <label><input type="checkbox" name="nm-filter-type-<?= Html::encode($typeKey) ?>" value="1"><span>取</span></label>
+                                            <label><input type="checkbox" name="nm-filter-type-<?= Html::encode($typeKey) ?>" value="0"><span>除</span></label>
+                                        </div>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                            <p class="nm-config-filter-note"><i class="fa fa-info-circle" aria-hidden="true"></i>位置编号：1千、2百、3十、4个。大数为5–9，小数为0–4。筛选会减少投注组数，重复号码仍按原次数投注。</p>
+                            </div>
+                        </details>
+                    </section>
+
+                    <section class="nm-config-section" aria-labelledby="nm-config-risk-title">
+                        <div class="nm-config-section-heading">
+                            <span class="nm-config-step">05</span>
+                            <div><h3 id="nm-config-risk-title">止盈止损与限额</h3><p>触发后只暂停投注，号码监控继续运行</p></div>
+                        </div>
+                        <div class="nm-config-single-risk-row">
+                            <label class="nm-config-inline-limit"><span>单套止盈</span><span class="nm-config-input-wrap"><input id="nm-stop-profit" type="number" min="0" step="0.01" placeholder="不设置"><b>元</b></span></label>
+                            <label class="nm-config-inline-limit"><span>单套止损</span><span class="nm-config-input-wrap"><input id="nm-stop-loss" type="number" min="0" step="0.01" placeholder="不设置"><b>元</b></span></label>
+                        </div>
+                        <details class="nm-config-group-risk"><summary>设置整体止盈止损</summary><div class="nm-config-single-risk-row nm-config-group-risk-row"><label class="nm-config-inline-limit"><span>整体止盈</span><span class="nm-config-input-wrap"><input id="nm-group-stop-profit" type="number" min="0" step="0.01" placeholder="不设置"><b>元</b></span></label><label class="nm-config-inline-limit"><span>整体止损</span><span class="nm-config-input-wrap"><input id="nm-group-stop-loss" type="number" min="0" step="0.01" placeholder="不设置"><b>元</b></span></label></div></details>
+                        <label class="nm-config-cap"><span><i class="fa fa-lock" aria-hidden="true"></i>真实投注每期上限</span><span class="nm-config-cap-input"><b>¥</b><input id="nm-real-period-cap" type="number" min="1" max="1000000000" step="1" value="<?= (int)$realPeriodCap ?>" inputmode="numeric"></span><small>账号级总额，超限跳过当期并提示</small></label>
+                    </section>
+                </div>
+            </div>
+            <footer class="nm-import-config-footer">
+                <span id="nm-import-config-feedback" role="status" aria-live="polite"></span>
+                <button type="button" id="nm-import-config-cancel" class="nm-button nm-button-secondary">返回</button>
+                <button type="button" id="nm-import-config-submit" class="nm-button nm-button-primary"><i class="fa fa-check" aria-hidden="true"></i>开始监控</button>
             </footer>
         </section>
     </div>
@@ -439,6 +586,114 @@ body.xl-admin-shell .nm-file-top{background:var(--xl-header)}
 }
 </style>
 
+<style>
+.nm-import-config-dialog{position:fixed;inset:0;z-index:2200;display:grid;place-items:center;padding:20px;color:#17243a}
+.nm-import-config-dialog[hidden]{display:none}
+.nm-import-config-backdrop{position:absolute;inset:0;background:rgba(12,24,44,.66);backdrop-filter:blur(5px)}
+.nm-import-config-panel{--cfg-ink:#17243a;--cfg-muted:#71809a;--cfg-line:#e2e8f1;--cfg-blue:#315efb;--cfg-cyan:#16a7a1;display:grid;position:relative;grid-template-rows:auto minmax(0,1fr) auto;width:min(880px,100%);height:min(860px,calc(100vh - 40px));height:min(860px,calc(100dvh - 40px));overflow:hidden;border:1px solid rgba(255,255,255,.8);border-radius:22px;background:#f7f9fd;box-shadow:0 28px 90px rgba(5,18,42,.36)}
+.nm-import-config-header{display:flex;align-items:center;gap:14px;padding:20px 24px;border-bottom:1px solid var(--cfg-line);background:linear-gradient(115deg,#fff 0%,#f5f8ff 65%,#edf8f8 100%)}
+.nm-import-config-icon{display:grid;flex:none;width:46px;height:46px;place-items:center;border-radius:15px;background:linear-gradient(145deg,#315efb,#6687ff);color:#fff;font-size:19px;box-shadow:0 8px 18px rgba(49,94,251,.25)}
+.nm-import-config-heading{min-width:0;flex:1}.nm-import-config-eyebrow{margin:0 0 3px;color:var(--cfg-blue);font-size:10px;font-weight:800;letter-spacing:.12em!important}.nm-import-config-heading h2{margin:0;color:var(--cfg-ink);font-size:21px;font-weight:750;line-height:1.2}.nm-import-config-heading>p:last-child{margin:5px 0 0;color:var(--cfg-muted);font-size:12px}.nm-import-config-close{display:grid;flex:none;width:36px;height:36px;place-items:center;border:1px solid var(--cfg-line);border-radius:11px;background:#fff;color:#6f7d91;cursor:pointer}
+.nm-import-config-content{min-height:0;overflow-y:auto;padding:16px 24px 22px;overscroll-behavior:contain}.nm-config-section{margin:0 0 12px;padding:16px;border:1px solid var(--cfg-line);border-radius:16px;background:#fff;box-shadow:0 5px 18px rgba(27,49,84,.035)}.nm-config-section-heading{display:flex;align-items:center;gap:11px;margin-bottom:14px}.nm-config-step{display:grid;flex:none;width:29px;height:29px;place-items:center;border-radius:10px;background:#edf2ff;color:var(--cfg-blue);font:800 10px/1 ui-monospace,SFMono-Regular,Menlo,monospace}.nm-config-section-heading h3{margin:0;color:var(--cfg-ink);font-size:14px;font-weight:750}.nm-config-section-heading p{margin:3px 0 0;color:var(--cfg-muted);font-size:11px}
+.nm-config-mode-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.nm-config-mode-card{position:relative;display:flex;align-items:center;gap:11px;min-width:0;min-height:70px;border:1px solid var(--cfg-line);border-radius:13px;background:#fbfcfe;padding:11px 14px;cursor:pointer;transition:border-color .16s,background .16s,box-shadow .16s}.nm-config-mode-card input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.nm-config-mode-card.selected{border-color:#91a9ff;background:#f1f4ff;box-shadow:inset 0 0 0 1px #b9c8ff}.nm-config-mode-symbol{display:grid;flex:none;width:38px;height:38px;place-items:center;border-radius:12px;background:#e8efff;color:var(--cfg-blue);font-size:15px}.nm-config-mode-symbol.bet{background:#fff3dc;color:#d18a12}.nm-config-mode-copy{display:grid;gap:4px;min-width:0}.nm-config-mode-copy strong{color:var(--cfg-ink);font-size:13px}.nm-config-mode-copy small{color:var(--cfg-muted);font-size:11px;line-height:1.35}.nm-config-mode-check{margin-left:auto;color:var(--cfg-blue);font-size:16px;opacity:0}.nm-config-mode-card.selected .nm-config-mode-check{opacity:1}
+.nm-config-grid{display:grid;gap:12px}.nm-config-grid-two{grid-template-columns:repeat(2,minmax(0,1fr))}.nm-config-field{display:grid;align-content:start;gap:7px;min-width:0;color:var(--cfg-ink);font-size:11px;font-weight:700}.nm-config-field>span:first-child,.nm-config-fieldset legend{color:#43536c;font-size:11px;font-weight:750}.nm-config-field input,.nm-config-field select{width:100%;height:40px;min-width:0;border:1px solid #dce4ef;border-radius:10px;background:#fff;color:var(--cfg-ink);padding:0 11px;font:500 13px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;outline:none;transition:border-color .15s,box-shadow .15s}.nm-config-field input:focus,.nm-config-field select:focus{border-color:#7d9aff;box-shadow:0 0 0 3px rgba(49,94,251,.1)}.nm-config-field small{color:#8591a5;font-size:10px;font-weight:450;line-height:1.4}.nm-config-input-wrap{display:flex;align-items:center;min-width:0;height:40px;border:1px solid #dce4ef;border-radius:10px;background:#fff;padding-right:11px}.nm-config-input-wrap:focus-within{border-color:#7d9aff;box-shadow:0 0 0 3px rgba(49,94,251,.1)}.nm-config-input-wrap input{height:38px;border:0;box-shadow:none!important}.nm-config-input-wrap b{flex:none;color:#8390a3;font-size:10px;font-weight:600}.nm-bet-ladder-preview{display:flex;align-items:center;gap:6px;min-height:28px;margin-top:8px;flex-wrap:wrap}.nm-bet-ladder-chip{display:inline-flex;align-items:center;min-height:24px;border:1px solid #d9e4ff;border-radius:99px;background:#f2f6ff;color:#3154c7;padding:0 9px;font:700 10px ui-monospace,SFMono-Regular,Menlo,monospace}.nm-bet-ladder-chip:first-child{border-color:#f4dca8;background:#fff8e8;color:#af7410}.nm-bet-ladder-error{color:#b93636;font-size:10px}.nm-config-check{display:flex;align-items:flex-start;gap:9px;cursor:pointer}.nm-config-continue{margin-top:12px;padding:11px;border:1px solid #e8ecf3;border-radius:11px;background:#fafbfe}.nm-config-check input{width:16px;height:16px;flex:none;margin:1px 0 0;accent-color:var(--cfg-blue)}.nm-config-check span{display:grid;gap:4px}.nm-config-check strong{color:var(--cfg-ink);font-size:11px}.nm-config-check small{color:var(--cfg-muted);font-size:10px;line-height:1.45}
+.nm-config-fieldset{min-width:0;margin:0;border:0;padding:0}.nm-config-fieldset legend{margin-bottom:7px;padding:0}.nm-config-segment{display:flex;gap:5px;padding:4px;border:1px solid #e2e8f1;border-radius:11px;background:#f5f7fb}.nm-config-segment label{position:relative;flex:1;cursor:pointer}.nm-config-segment input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0}.nm-config-segment span{display:grid;min-height:32px;place-items:center;border-radius:8px;color:#738198;font-size:11px;font-weight:650}.nm-config-segment input:checked+span{background:#fff;color:var(--cfg-blue);box-shadow:0 2px 7px rgba(23,40,72,.12)}.nm-config-segment input:focus-visible+span{outline:2px solid var(--cfg-blue);outline-offset:2px}.nm-config-real-window{margin-top:13px;padding:12px;border:1px solid #f0dfb8;border-radius:12px;background:#fffbf0}.nm-config-real-badge{display:flex;align-items:center;gap:7px;margin-bottom:11px;color:#9d6b16;font-size:10px;font-weight:650}.nm-config-account-note{display:flex;align-items:center;gap:8px;margin-top:13px;color:#667791;font-size:10px}.nm-config-account-note i{color:var(--cfg-cyan)}
+.nm-config-filter-details,.nm-config-group-risk{overflow:hidden;border:1px solid #e4eaf2;border-radius:12px;background:#fbfcfe}.nm-config-filter-details>summary,.nm-config-group-risk>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:0 12px;color:#34455e;font-size:11px;font-weight:700;cursor:pointer;list-style:none}.nm-config-filter-details>summary::-webkit-details-marker,.nm-config-group-risk>summary::-webkit-details-marker{display:none}.nm-config-filter-details>summary span{display:flex;align-items:center;gap:8px}.nm-config-filter-details>summary i{color:var(--cfg-blue)}.nm-config-filter-details>summary small{color:#8390a3;font-size:10px;font-weight:450}.nm-config-filter-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;padding:13px;border-top:1px solid #e7ecf3}.nm-config-range{display:flex;align-items:center;gap:7px}.nm-config-range input{min-width:0}.nm-config-range b{flex:none;color:var(--cfg-muted);font-size:10px}.nm-config-chip-group{display:flex;flex-wrap:wrap;gap:6px}.nm-config-chip-group label{position:relative;cursor:pointer}.nm-config-chip-group input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0}.nm-config-chip-group span{display:grid;min-height:32px;place-items:center;border:1px solid #dfe6f0;border-radius:9px;background:#fff;color:#66758b;padding:0 12px;font-size:10px;font-weight:600}.nm-config-chip-group input:checked+span{border-color:#9db1ff;background:#eef2ff;color:#3154c7}.nm-config-chip-group input:focus-visible+span{outline:2px solid var(--cfg-blue);outline-offset:2px}.nm-config-filter-note{display:flex;align-items:flex-start;gap:7px;margin:10px 13px 12px;color:#7b8798;font-size:10px;line-height:1.5}.nm-config-filter-note i{margin-top:2px;color:var(--cfg-blue)}.nm-config-group-risk{margin-top:10px}.nm-config-group-risk>summary{justify-content:flex-start;color:#52617a}.nm-config-group-risk[open]>summary{border-bottom:1px solid #e7ecf3}.nm-config-group-risk .nm-config-grid{padding:12px}.nm-config-cap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;margin-top:10px;padding:11px 13px;border:1px solid #dce7fb;border-radius:12px;background:linear-gradient(110deg,#f0f5ff,#f4fbfb)}.nm-config-cap>span{display:flex;align-items:center;gap:7px;color:#4d6079;font-size:10px;font-weight:700}.nm-config-cap>span i{color:var(--cfg-blue)}.nm-config-cap strong{color:#3154c7;font:800 14px ui-monospace,SFMono-Regular,Menlo,monospace}.nm-config-cap small{grid-column:1/-1;color:#8390a3;font-size:10px}
+.nm-import-config-footer{display:flex;align-items:center;justify-content:flex-end;gap:9px;min-height:68px;padding:12px 24px;border-top:1px solid #e2e8f1;background:#fff}.nm-import-config-footer>span{flex:1;color:#ad3434;font-size:11px}.nm-import-config-footer .nm-button{height:40px;min-width:105px;border-radius:10px;font-size:12px}.nm-import-config-footer #nm-import-config-submit{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:linear-gradient(120deg,#315efb,#4674ff);box-shadow:0 6px 14px rgba(49,94,251,.2)}.nm-import-config-footer button:disabled{opacity:.55;cursor:wait}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-import-config-panel{--cfg-ink:#e4ebf5;--cfg-muted:#9aa9bd;--cfg-line:#34445b;color:var(--cfg-ink);background:#151f2e;border-color:#43536a}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-import-config-header,html[data-xl-theme="dark"] body.xl-admin-shell .nm-import-config-footer{border-color:#34445b;background:linear-gradient(115deg,#1b2737,#202c3c)}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-section,html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-mode-card,html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-input-wrap,html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-field input,html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-field select,html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-segment,html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-details,html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-group-risk,html[data-xl-theme="dark"] body.xl-admin-shell .nm-import-config-close{border-color:#34445b;background:#1c2939;color:#e4ebf5}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-mode-card.selected,html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-chip-group input:checked+span{border-color:#647ce0;background:#26345a}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-step{background:#26345a;color:#9fb3ff}html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-mode-copy strong,html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-section-heading h3,html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-field>span:first-child,html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-fieldset legend{color:#e4ebf5}
+@media(max-width:760px){.nm-import-config-dialog{align-items:end;padding:0}.nm-import-config-panel{width:100%;height:min(94vh,94dvh);max-height:100dvh;border-radius:20px 20px 0 0;border-bottom:0}.nm-import-config-header{gap:11px;padding:14px 16px}.nm-import-config-icon{width:40px;height:40px;border-radius:13px;font-size:16px}.nm-import-config-heading h2{font-size:18px}.nm-import-config-heading>p:last-child{font-size:11px}.nm-import-config-content{padding:12px 12px 16px}.nm-config-section{padding:12px;margin-bottom:9px;border-radius:13px}.nm-config-mode-cards{grid-template-columns:1fr;gap:7px}.nm-config-mode-card{min-height:61px;padding:9px 11px}.nm-config-mode-symbol{width:34px;height:34px;border-radius:10px}.nm-config-grid-two,.nm-config-filter-grid{grid-template-columns:1fr;gap:11px}.nm-config-section-heading{gap:9px;margin-bottom:11px}.nm-config-step{width:26px;height:26px;border-radius:9px}.nm-config-field input,.nm-config-field select{height:42px}.nm-config-input-wrap{height:42px}.nm-config-input-wrap input{height:40px}.nm-config-filter-details>summary{align-items:flex-start;justify-content:center;flex-direction:column;gap:3px;padding:8px 11px}.nm-import-config-footer{position:sticky;bottom:0;min-height:64px;justify-content:stretch;gap:7px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -5px 18px rgba(18,36,64,.06)}.nm-import-config-footer>span{font-size:10px}.nm-import-config-footer .nm-button{height:40px;min-width:84px;padding:0 10px}.nm-config-cap strong{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.nm-config-mode-card,.nm-config-field input,.nm-config-field select{transition:none}}
+.nm-config-cap-input{display:flex;align-items:center;gap:4px;color:#3154c7!important;font:800 13px ui-monospace,SFMono-Regular,Menlo,monospace}.nm-config-cap-input input{width:105px;height:32px;border:1px solid #d4dff1;border-radius:8px;background:#fff;color:#3154c7;padding:0 7px;font:800 13px ui-monospace,SFMono-Regular,Menlo,monospace;text-align:right}
+.nm-config-mode-cards.nm-single-mode{grid-template-columns:minmax(0,1fr)}.nm-config-mode-card[hidden]{display:none!important}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-cap-input input{border-color:#43536a;background:#111a27;color:#b6c7ff}
+.nm-bet-pause-reason{color:#b45242!important;font-weight:650}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-bet-pause-reason{color:#ff9a83!important}
+.nm-import-config-dialog{position:fixed!important;inset:0!important;z-index:10000!important;display:grid;align-items:center;justify-items:center}
+.nm-import-config-panel{height:calc(100vh - 40px)!important;height:calc(100dvh - 40px)!important;max-height:calc(100vh - 40px)!important;max-height:calc(100dvh - 40px)!important;min-height:0!important}
+.nm-import-config-content{height:100%;min-height:0}
+.nm-import-config-footer{grid-row:3;position:relative;z-index:1;flex:none}
+@media(max-width:760px){.nm-import-config-dialog{align-items:end}.nm-import-config-panel{height:94vh!important;height:94dvh!important;max-height:94vh!important;max-height:94dvh!important}}
+.nm-config-type-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 12px;margin-top:12px}
+.nm-config-type-field{min-width:0;margin:0;border:0;padding:0}
+.nm-config-type-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:3px;border:1px solid #e2e8f1;border-radius:9px;background:#f5f7fb}
+.nm-config-type-options label{position:relative;min-width:0;margin:0;cursor:pointer}
+.nm-config-type-options input{position:absolute;width:1px;height:1px;opacity:0}
+.nm-config-type-options span{display:flex;align-items:center;justify-content:center;gap:3px;min-height:27px;border-radius:6px;color:#728097;font-size:9px;font-weight:650;white-space:nowrap}
+.nm-config-type-options span:before{content:'';width:10px;height:10px;flex:none;border:1px solid #b7c1d0;border-radius:3px;background:#fff}
+.nm-config-type-options input:checked+span{background:#fff;color:#3154c7;box-shadow:0 1px 5px rgba(23,40,72,.12)}
+.nm-config-type-options input:checked+span:before{content:'✓';display:grid;place-items:center;border-color:#5274ee;background:#5274ee;color:#fff;font-size:8px;line-height:1}
+.nm-config-type-options input:focus-visible+span{outline:2px solid var(--cfg-blue);outline-offset:1px}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-type-options{border-color:#34445b;background:#172333}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-type-options span:before{border-color:#58677b;background:#202d3e}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-type-options input:checked+span{background:#26345a;color:#c4d1ff}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-type-options input:checked+span:before{border-color:#647ce0;background:#647ce0;color:#101a2c}
+@media(max-width:760px){.nm-config-type-grid{gap:8px 9px}.nm-config-type-options{gap:2px;padding:2px}.nm-config-type-options span{min-height:28px;font-size:10px}}
+.nm-config-filter-mode,.nm-config-recent-draws{display:grid;min-width:0;margin:0;border:0;padding:0}
+.nm-config-filter-mode{grid-template-columns:auto minmax(72px,1fr);align-items:center;gap:5px 8px}
+.nm-config-filter-label{min-width:0;color:#43536c;font-size:10px;font-weight:750;white-space:nowrap}
+.nm-config-filter-mode .nm-config-filter-segment,.nm-config-recent-draws .nm-config-filter-segment{min-width:0;padding:2px;border-radius:8px}
+.nm-config-filter-mode .nm-config-filter-segment span,.nm-config-recent-draws .nm-config-filter-segment span{min-height:25px;font-size:10px}
+.nm-config-filter-mode small{grid-column:1/-1;display:flex;align-items:center;gap:6px;color:#8591a5;font-size:10px;font-weight:450}
+.nm-config-filter-mode small input{width:min(100%,110px);height:27px;border:1px solid #dce4ef;border-radius:7px;background:#fff;color:var(--cfg-ink);padding:0 7px;font:500 11px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.nm-config-recent-draws{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px}
+.nm-config-type-field{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px}
+.nm-config-type-label{flex:0 0 4em;width:4em;color:#43536c;font-size:10px;font-weight:750;white-space:nowrap}
+.nm-config-type-options{width:max-content;max-width:100%;justify-self:end;grid-template-columns:repeat(2,minmax(38px,1fr));gap:2px;padding:2px}
+.nm-config-type-options span{min-height:25px;font-size:10px}
+.nm-config-single-risk-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.nm-config-inline-limit{display:flex;align-items:center;gap:7px;min-width:0;color:var(--cfg-ink);font-size:10px;font-weight:750;white-space:nowrap}
+.nm-config-inline-limit .nm-config-input-wrap{flex:1;min-width:0;height:34px;padding-right:6px}
+.nm-config-inline-limit .nm-config-input-wrap input{flex:1;width:0;min-width:0;height:32px;box-sizing:border-box;padding:0 6px;font-size:12px}
+.nm-config-inline-limit .nm-config-input-wrap b{font-size:9px}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-label,html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-type-label{color:#e4ebf5}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-mode small input{border-color:#34445b;background:#111a27;color:#e4ebf5}
+@media(max-width:760px){.nm-config-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:10px}.nm-config-type-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 9px}.nm-config-type-field{gap:5px}.nm-config-type-label{font-size:10px}.nm-config-type-options{min-width:76px}.nm-config-type-options span{min-height:27px;font-size:10px}.nm-config-single-risk-row{gap:6px}.nm-config-inline-limit{gap:5px;font-size:10px}.nm-config-inline-limit .nm-config-input-wrap{height:34px}.nm-config-inline-limit .nm-config-input-wrap input{height:32px;padding:0 4px}}
+.nm-config-filter-details{overflow:visible;border:0;border-radius:0;background:transparent}
+.nm-config-filter-summary{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:11px;min-height:0!important;margin:0;padding:0!important;color:var(--cfg-ink)!important}
+.nm-config-filter-summary>.nm-config-step{display:grid;gap:0}
+.nm-config-filter-summary>.nm-config-filter-heading-copy{display:grid;gap:3px;min-width:0}
+.nm-config-filter-heading-copy strong{overflow:hidden;color:var(--cfg-ink);font-size:14px;font-weight:750;text-overflow:ellipsis;white-space:nowrap}
+.nm-config-filter-heading-copy small{overflow:hidden;color:var(--cfg-muted);font-size:11px;font-weight:450;text-overflow:ellipsis;white-space:nowrap}
+.nm-config-filter-summary>.nm-config-filter-toggle{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;border:1px solid #dce5f2;border-radius:10px;background:#f7f9fd;color:#52647e;padding:0 11px;font-size:10px;font-weight:700;white-space:nowrap}
+.nm-config-filter-toggle>i:first-child{color:var(--cfg-blue)}
+.nm-config-filter-chevron{color:#8290a4;font-size:9px;transition:transform .16s ease}
+.nm-config-filter-details[open]>.nm-config-filter-summary{margin-bottom:12px;padding-bottom:12px!important;border-bottom:1px solid #e7ecf3}
+.nm-config-filter-details[open] .nm-config-filter-chevron{transform:rotate(180deg)}
+.nm-config-filter-content{display:grid;gap:0}
+.nm-config-filter-grid{border-top:0;padding-top:0}
+.nm-config-filter-mode{width:max-content;max-width:100%;grid-template-columns:max-content 92px;justify-content:start;column-gap:8px}
+.nm-config-recent-draws{grid-template-columns:max-content minmax(120px,160px);justify-content:start}
+.nm-config-filter-mode small{grid-column:2;min-width:0}
+.nm-config-filter-mode small input{width:60px;max-width:calc(100% - 28px)}
+.nm-config-type-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px}
+.nm-config-type-field{display:flex;align-items:center;justify-content:flex-start;gap:8px}
+.nm-config-type-options{width:max-content;min-width:88px;max-width:100%;justify-self:start;grid-template-columns:repeat(2,minmax(40px,1fr))}
+.nm-config-segment label+label:before,.nm-config-type-options label+label:before{content:'';position:absolute;top:6px;bottom:6px;left:-3px;width:1px;background:linear-gradient(180deg,transparent,#d6deeb 24%,#fff 50%,#d6deeb 76%,transparent);box-shadow:1px 0 2px rgba(42,61,91,.12);pointer-events:none;z-index:1}
+.nm-config-type-options label+label:before{top:5px;bottom:5px}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-details{border:0;background:transparent}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-summary,html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-summary>.nm-config-filter-heading-copy strong{color:#e4ebf5!important}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-toggle{border-color:#34445b;background:#172333;color:#c5d1e2}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-details[open]>.nm-config-filter-summary{border-bottom-color:#34445b}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-segment label+label:before,html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-type-options label+label:before{background:linear-gradient(180deg,transparent,#4a5a70 24%,#253246 50%,#4a5a70 76%,transparent);box-shadow:1px 0 2px rgba(0,0,0,.28)}
+.nm-config-group-risk-row{padding:11px 12px}
+@media(max-width:760px){.nm-config-filter-summary{grid-template-columns:auto minmax(0,1fr) auto;gap:7px}.nm-config-filter-summary>.nm-config-step{width:26px;height:26px}.nm-config-filter-heading-copy strong{font-size:13px}.nm-config-filter-heading-copy small{display:none}.nm-config-filter-summary>.nm-config-filter-toggle{min-height:32px;gap:5px;padding:0 8px;font-size:9px}.nm-config-type-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 9px}.nm-config-type-field{gap:6px}.nm-config-type-options{min-width:80px}.nm-config-group-risk-row{padding:10px 9px}.nm-config-filter-mode{grid-template-columns:max-content 92px}.nm-config-filter-mode small input{width:60px}}
+.nm-config-trigger-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:10px}
+.nm-config-trigger-controls .nm-config-continue{min-width:0;min-height:56px;margin:0;padding:9px;align-items:center}
+.nm-config-trigger-controls .nm-config-continue span{min-width:0;gap:3px}
+.nm-config-trigger-controls .nm-config-continue strong{font-size:10px;line-height:1.35}
+.nm-config-trigger-controls .nm-config-continue small{font-size:9px;line-height:1.35}
+.nm-config-misses-field{align-content:center}
+.nm-config-ladder-field{margin-top:10px}
+.nm-import-config-dialog[hidden],.nm-bet-config-fields[hidden]{display:none!important}
+.nm-import-config-close{width:44px;font-size:11px;font-weight:650;line-height:1}
+.nm-config-inline-limit .nm-config-input-wrap b{padding-left:4px;line-height:1;white-space:nowrap}
+@media(max-width:760px){.nm-config-trigger-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px}.nm-config-trigger-controls .nm-config-continue{min-height:0;padding:8px 7px;gap:6px}.nm-config-trigger-controls .nm-config-continue input{width:15px;height:15px}.nm-config-trigger-controls .nm-config-continue strong{font-size:10px}.nm-config-trigger-controls .nm-config-continue small{font-size:10px}.nm-config-misses-field{gap:5px}.nm-config-ladder-field{margin-top:9px}}
+</style>
+
 <script>
 (function () {
     var root = document.getElementById('number-monitor');
@@ -455,6 +710,7 @@ body.xl-admin-shell .nm-file-top{background:var(--xl-header)}
     var selectedFile = null;
     var selectedFolderFiles = [];
     var selectedFolderName = '';
+    var selectedImportToken = '';
     var folderPreviewEntries = [];
     var previewed = false;
     var previewSchemes = [];
@@ -490,6 +746,9 @@ body.xl-admin-shell .nm-file-top{background:var(--xl-header)}
     var previewPageSize = 400;
     var selectedSchemeForDeletion = null;
     var schemeMenu = document.getElementById('nm-scheme-menu');
+    var importConfigDialog = document.getElementById('nm-import-config-dialog');
+    document.body.appendChild(importConfigDialog);
+    var importConfigPreviousFocus = null;
     var drawsToggle = document.getElementById('nm-mobile-draws-toggle');
     var drawsBackdrop = document.getElementById('nm-draws-backdrop');
     var drawsPreviousFocus = null;
@@ -760,9 +1019,208 @@ body.xl-admin-shell .nm-file-top{background:var(--xl-header)}
 
     function formForFile(file) {
         var form = new FormData();
-        form.append('file', file || selectedFile);
+        var selected = file || selectedFile;
+        form.append('file', selected);
         form.append('lottery_type', String(lotteryType));
+        form.append('batch_token', selectedImportToken || createImportToken());
+        form.append('source_identity', selected.webkitRelativePath || selected.name);
         return form;
+    }
+
+    function createImportToken() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+        return 'nm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+    }
+
+    function importedSchemeCount() {
+        if (selectedFolderFiles.length) {
+            return folderPreviewEntries.reduce(function (total, schemes) { return total + (schemes || []).length; }, 0);
+        }
+        return previewSchemes.length;
+    }
+
+    function importedPatternCount() {
+        if (selectedFolderFiles.length) {
+            return folderPreviewEntries.reduce(function (total, schemes) {
+                return total + (schemes || []).reduce(function (sum, scheme) { return sum + Number(scheme.pattern_count || 0); }, 0);
+            }, 0);
+        }
+        return previewSchemes.reduce(function (total, scheme) { return total + Number(scheme.pattern_count || 0); }, 0);
+    }
+
+    function getImportMode() {
+        var selected = document.querySelector('input[name="nm-import-mode"]:checked');
+        return selected ? selected.value : 'monitor';
+    }
+
+    function updateImportMode() {
+        var mode = getImportMode();
+        if (root.dataset.betEnabled !== '1' && mode === 'bet') {
+            document.querySelector('input[name="nm-import-mode"][value="monitor"]').checked = true;
+            mode = 'monitor';
+        }
+        var betCard = document.querySelector('.nm-config-mode-card[data-mode-card="bet"]');
+        betCard.hidden = root.dataset.betEnabled !== '1';
+        document.querySelector('.nm-config-mode-cards').classList.toggle('nm-single-mode', root.dataset.betEnabled !== '1');
+        document.querySelectorAll('.nm-config-mode-card').forEach(function (card) {
+            card.classList.toggle('selected', card.dataset.modeCard === mode);
+        });
+        document.getElementById('nm-bet-config-fields').hidden = mode !== 'bet';
+        document.getElementById('nm-import-config-submit').innerHTML = mode === 'bet'
+            ? '<i class="fa fa-check" aria-hidden="true"></i>保存设置并监控'
+            : '<i class="fa fa-check" aria-hidden="true"></i>开始监控';
+    }
+
+    function parseBetLadder() {
+        var raw = document.getElementById('nm-bet-ladder').value.trim();
+        var parts = raw.split(/[\-‐‑‒–—−]/).map(function (value) { return value.trim(); });
+        if (!raw || parts.length > 100 || parts.some(function (value) { return !/^\d+(?:\.\d)?$/.test(value) || Number(value) <= 0; })) {
+            return {error:'请用英文横杠填写 1 至 100 个金额，精确到 0.1 元，例如 0.1-0.2-0.3'};
+        }
+        return {values:parts.map(Number)};
+    }
+
+    function updateBetLadderPreview() {
+        var preview = document.getElementById('nm-bet-ladder-preview');
+        var parsed = parseBetLadder();
+        if (parsed.error) {
+            preview.innerHTML = '<span class="nm-bet-ladder-error">' + escapeHtml(parsed.error) + '</span>';
+            return false;
+        }
+        preview.innerHTML = parsed.values.map(function (value, index) {
+            return '<span class="nm-bet-ladder-chip">第 ' + (index + 1) + ' 期 · ¥' + value.toFixed(2).replace(/\.00$/, '') + '</span>';
+        }).join('');
+        return true;
+    }
+
+    function updateRealWindowVisibility() {
+        var isTest = document.querySelector('input[name="nm-bet-is-test"]:checked').value === '1';
+        document.getElementById('nm-real-bet-window').hidden = isTest;
+    }
+
+    function openImportConfig() {
+        var count = importedSchemeCount();
+        if (!previewed || !count) {
+            setFeedback('请先预览号码方案', 'error');
+            return;
+        }
+        selectedImportToken = selectedImportToken || createImportToken();
+        var sourceName = selectedFolderFiles.length ? selectedFolderName + ' · ' + selectedFolderFiles.length + ' 个文件' : selectedFile.name;
+        document.getElementById('nm-import-config-summary').textContent = sourceName + ' · ' + count + ' 套方案 · ' + formatCount(importedPatternCount()) + ' 组号码';
+        document.getElementById('nm-import-config-feedback').textContent = '';
+        importConfigPreviousFocus = createButton;
+        importConfigDialog.hidden = false;
+        document.body.classList.add('nm-dialog-open');
+        importConfigDialog.querySelector('.nm-import-config-panel').focus();
+        updateImportMode();
+        updateRealWindowVisibility();
+        updateBetLadderPreview();
+    }
+
+    function closeImportConfig() {
+        importConfigDialog.hidden = true;
+        document.body.classList.remove('nm-dialog-open');
+        document.getElementById('nm-import-config-feedback').textContent = '';
+        if (importConfigPreviousFocus && document.contains(importConfigPreviousFocus)) importConfigPreviousFocus.focus();
+    }
+
+    function readImportSettings() {
+        var mode = getImportMode();
+        if (mode === 'monitor') return {mode:'monitor'};
+        var ladder = parseBetLadder();
+        if (ladder.error) throw new Error(ladder.error);
+        var triggerMisses = Number(document.getElementById('nm-bet-trigger-misses').value);
+        if (!Number.isInteger(triggerMisses) || triggerMisses < 1 || triggerMisses > 10000) {
+            throw new Error('连续错期数须为 1 到 10,000 的整数');
+        }
+        var hasTwoDigitSchemes = false;
+        if (selectedFolderFiles.length) {
+            folderPreviewEntries.forEach(function (schemes) {
+                (schemes || []).forEach(function (scheme) { if (Number(scheme.fixed_count) === 2) hasTwoDigitSchemes = true; });
+            });
+        } else {
+            previewSchemes.forEach(function (scheme) { if (Number(scheme.fixed_count) === 2) hasTwoDigitSchemes = true; });
+        }
+        if (hasTwoDigitSchemes && ladder.values.some(function (amount) { return amount < 1 || Math.floor(amount) !== amount; })) {
+            throw new Error('本次包含二定方案，梯度金额须为至少 1 元的整数');
+        }
+        var stopProfit = Number(document.getElementById('nm-stop-profit').value || 0);
+        var stopLoss = Number(document.getElementById('nm-stop-loss').value || 0);
+        var groupStopProfit = Number(document.getElementById('nm-group-stop-profit').value || 0);
+        var groupStopLoss = Number(document.getElementById('nm-group-stop-loss').value || 0);
+        var realPeriodCap = Number(document.getElementById('nm-real-period-cap').value);
+        if ([stopProfit, stopLoss, groupStopProfit, groupStopLoss].some(function (value) { return !Number.isFinite(value) || value < 0; })) {
+            throw new Error('止盈止损金额不能小于 0');
+        }
+        if (!Number.isInteger(realPeriodCap) || realPeriodCap < 1 || realPeriodCap > 1000000000) {
+            throw new Error('每期真实投注上限须为 1 到 1,000,000,000 元的整数');
+        }
+        var positions = document.getElementById('nm-filter-positions').value.trim();
+        if (positions && !/^(?:千|百|十|个)\s*[:：]\s*[0-9]{1,10}(?:\s+(?:千|百|十|个)\s*[:：]\s*[0-9]{1,10})*$/.test(positions)) {
+            throw new Error('位置数字请按“千:012 百:35”格式填写');
+        }
+        function readFilterMode(name, positionsId, label) {
+            var selectedMode = document.querySelector('input[name="' + name + '"]:checked');
+            var mode = selectedMode ? selectedMode.value : '';
+            var selectedPositions = document.getElementById(positionsId).value.trim();
+            if (mode && !/^[1-4](?:\s*,\s*[1-4])*$/.test(selectedPositions)) {
+                throw new Error(label + '位置请填写 1,2,3,4 中的号码');
+            }
+            return {mode: mode === '' ? null : Number(mode), positions: selectedPositions};
+        }
+        function readTypeFilter(typeKey) {
+            var selected = document.querySelector('input[name="nm-filter-type-' + typeKey + '"]:checked');
+            return selected ? Number(selected.value) : null;
+        }
+        var oddFilter = readFilterMode('nm-filter-odd-mode', 'nm-filter-odd-positions', '单双筛选');
+        var evenFilter = readFilterMode('nm-filter-even-mode', 'nm-filter-even-positions', '单双筛选');
+        var bigFilter = readFilterMode('nm-filter-big-mode', 'nm-filter-big-positions', '大小筛选');
+        var smallFilter = readFilterMode('nm-filter-small-mode', 'nm-filter-small-positions', '大小筛选');
+        var isTest = document.querySelector('input[name="nm-bet-is-test"]:checked').value === '1';
+        var startTime = document.getElementById('nm-real-bet-start').value;
+        var endTime = document.getElementById('nm-real-bet-end').value;
+        if (!isTest && (!startTime || !endTime)) throw new Error('请完整设置真实投注时间窗');
+        return {
+            mode:'bet',
+            trigger_misses:triggerMisses,
+            ladder:ladder.values,
+            continue_after_ladder:document.getElementById('nm-bet-continue-after-ladder').checked ? 1 : 0,
+            is_test:isTest ? 1 : 0,
+            bet_direct:Number(document.querySelector('input[name="nm-bet-direct"]:checked').value),
+            real_bet_start_time:startTime,
+            real_bet_end_time:endTime,
+            filters:{
+                position_limits:positions,
+                include_digits:document.getElementById('nm-filter-include-digits').value.trim(),
+                exclude_digits:document.getElementById('nm-filter-exclude-digits').value.trim(),
+                sum_min:document.getElementById('nm-filter-sum-min').value,
+                sum_max:document.getElementById('nm-filter-sum-max').value,
+                odd_sel:oddFilter.mode,
+                odd_pos:oddFilter.positions,
+                even_sel:evenFilter.mode,
+                even_pos:evenFilter.positions,
+                big_sel:bigFilter.mode,
+                big_pos:bigFilter.positions,
+                small_sel:smallFilter.mode,
+                small_pos:smallFilter.positions,
+                type_2:readTypeFilter('2'),
+                type_3:readTypeFilter('3'),
+                type_4:readTypeFilter('4'),
+                type_22:readTypeFilter('22'),
+                type_2b:readTypeFilter('2b'),
+                type_22b:readTypeFilter('22b'),
+                type_3b:readTypeFilter('3b'),
+                type_4b:readTypeFilter('4b'),
+                type_3n_2b:readTypeFilter('3n-2b'),
+                type_4s:readTypeFilter('4s'),
+                recent_draws:Number((document.querySelector('input[name="nm-filter-recent-draws"]:checked') || {}).value || 0)
+            },
+            stop_profit:stopProfit,
+            stop_loss:stopLoss,
+            group_stop_profit:groupStopProfit,
+            group_stop_loss:groupStopLoss,
+            real_period_cap:realPeriodCap
+        };
     }
 
     function updateFileLabel() {
@@ -779,6 +1237,7 @@ body.xl-admin-shell .nm-file-top{background:var(--xl-header)}
     function chooseFile(file) {
         if (!file || busy) return;
         selectedFile = file;
+        selectedImportToken = createImportToken();
         selectedFolderFiles = [];
         selectedFolderName = '';
         folderPreviewEntries = [];
@@ -801,6 +1260,7 @@ body.xl-admin-shell .nm-file-top{background:var(--xl-header)}
         selectedFolderFiles = txtFiles.sort(function (a, b) {
             return (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name, undefined, {numeric:true});
         });
+        selectedImportToken = createImportToken();
         selectedFolderName = name || '文件夹导入';
         folderPreviewEntries = [];
         selectedFile = null;
@@ -818,6 +1278,7 @@ body.xl-admin-shell .nm-file-top{background:var(--xl-header)}
         selectedFile = null;
         selectedFolderFiles = [];
         selectedFolderName = '';
+        selectedImportToken = '';
         folderPreviewEntries = [];
         previewed = false;
         previewSchemes = [];
@@ -989,7 +1450,10 @@ body.xl-admin-shell .nm-file-top{background:var(--xl-header)}
                     var number = Number(scheme.line_no || schemeIndex + 1);
                     var statusText = status === 'hit' ? '中' : status === 'miss' ? '错' : paused ? '暂停' : '待开';
                     var sample = String(scheme.sample || '');
-                    return '<div class="nm-scheme" data-scheme-id="' + Number(scheme.id) + '"><button type="button" class="nm-scheme-view" data-action="view" data-id="' + Number(scheme.id) + '" aria-label="查看第' + number + '套，' + escapeHtml(scheme.title) + '，' + formatCount(scheme.pattern_count || 0) + '组号码" title="' + escapeHtml(scheme.title) + ' · 查看号码；右键可删除"><span class="nm-scheme-primary"><span class="nm-scheme-order">' + number + '.</span><span class="nm-scheme-quantity">' + formatCount(scheme.pattern_count || 0) + '</span><span class="nm-scheme-unit">组</span></span><span class="nm-scheme-detail"><strong>' + escapeHtml(scheme.title) + '</strong>' + (sample ? '<span>' + escapeHtml(sample) + '</span>' : '') + '<small>最近期号 ' + escapeHtml(scheme.last_qihao || '--') + '</small></span></button><button type="button" class="nm-streak-button" data-action="history" data-id="' + Number(scheme.id) + '" aria-label="' + escapeHtml(label + '，查看逐期监控历史') + '" title="' + escapeHtml(label) + ' · 查看历史"><span class="nm-streak ' + status + '"><i class="fa ' + icon + '" aria-hidden="true"></i><span class="nm-streak-text">' + statusText + '</span>' + streak + '</span></button><button type="button" class="nm-scheme-menu-trigger" data-action="scheme-menu" data-id="' + Number(scheme.id) + '" aria-label="第' + number + '套更多操作" title="更多操作"><i class="fa fa-ellipsis-v" aria-hidden="true"></i></button></div>';
+                    var betDetail = Number(scheme.bet_mode) === 1
+                        ? '<small>投注：' + (Number(scheme.bet_state) === 3 ? '已暂停' : Number(scheme.bet_state) === 2 ? '梯度进行中' : '等待遗漏触发') + '</small>' + (scheme.bet_pause_reason ? '<small class="nm-bet-pause-reason">' + escapeHtml(scheme.bet_pause_reason) + '</small>' : '')
+                        : '';
+                    return '<div class="nm-scheme" data-scheme-id="' + Number(scheme.id) + '"><button type="button" class="nm-scheme-view" data-action="view" data-id="' + Number(scheme.id) + '" aria-label="查看第' + number + '套，' + escapeHtml(scheme.title) + '，' + formatCount(scheme.pattern_count || 0) + '组号码" title="' + escapeHtml(scheme.title) + ' · 查看号码；右键可删除"><span class="nm-scheme-primary"><span class="nm-scheme-order">' + number + '.</span><span class="nm-scheme-quantity">' + formatCount(scheme.pattern_count || 0) + '</span><span class="nm-scheme-unit">组</span></span><span class="nm-scheme-detail"><strong>' + escapeHtml(scheme.title) + '</strong>' + (sample ? '<span>' + escapeHtml(sample) + '</span>' : '') + '<small>最近期号 ' + escapeHtml(scheme.last_qihao || '--') + '</small>' + betDetail + '</span></button><button type="button" class="nm-streak-button" data-action="history" data-id="' + Number(scheme.id) + '" aria-label="' + escapeHtml(label + '，查看逐期监控历史') + '" title="' + escapeHtml(label) + ' · 查看历史"><span class="nm-streak ' + status + '"><i class="fa ' + icon + '" aria-hidden="true"></i><span class="nm-streak-text">' + statusText + '</span>' + streak + '</span></button><button type="button" class="nm-scheme-menu-trigger" data-action="scheme-menu" data-id="' + Number(scheme.id) + '" aria-label="第' + number + '套更多操作" title="更多操作"><i class="fa fa-ellipsis-v" aria-hidden="true"></i></button></div>';
                 }).join('');
                 return '<section class="nm-file-column ' + (Number(file.status) === 1 ? '' : 'paused') + '" data-file-id="' + Number(file.id) + '">' +
                     '<header class="nm-file-top"><div class="nm-file-title"><span class="nm-file-mark"><i class="fa fa-file-text-o" aria-hidden="true"></i></span><strong title="' + escapeHtml(file.name) + '">' + escapeHtml(file.name) + '</strong></div><div class="nm-file-meta"><small>' + schemes.length + '套</small><span class="nm-file-period" title="' + escapeHtml(period.full) + '">' + escapeHtml(period.short) + '</span></div>' +
@@ -1191,9 +1655,19 @@ body.xl-admin-shell .nm-file-top{background:var(--xl-header)}
             .finally(function () { busy = false; updateFileLabel(); });
     });
 
-    createButton.addEventListener('click', function () {
+    createButton.addEventListener('click', openImportConfig);
+
+    document.getElementById('nm-import-config-submit').addEventListener('click', function () {
+        if (busy || !previewed) return;
+        var importSettings;
+        try {
+            importSettings = readImportSettings();
+        } catch (error) {
+            document.getElementById('nm-import-config-feedback').textContent = error.message;
+            return;
+        }
+        closeImportConfig();
         if (selectedFolderFiles.length) {
-            if (busy || !previewed) return;
             busy = true; updateFileLabel();
             var files = selectedFolderFiles.slice();
             var imported = 0;
@@ -1206,6 +1680,9 @@ body.xl-admin-shell .nm-file-top{background:var(--xl-header)}
                 form.append('file', file);
                 form.append('folder_name', selectedFolderName);
                 form.append('lottery_type', String(lotteryType));
+                form.append('batch_token', selectedImportToken);
+                form.append('bet_settings', JSON.stringify(importSettings));
+                form.append('source_identity', file.webkitRelativePath || file.name);
                 return request(root.dataset.createFolderUrl, form).then(function (body) {
                     imported++;
                     importedSchemes += Number(body.file.scheme_count || 0);
@@ -1215,6 +1692,7 @@ body.xl-admin-shell .nm-file-top{background:var(--xl-header)}
             nextFile().then(function () {
                 selectedFolderFiles = [];
                 selectedFolderName = '';
+                selectedImportToken = '';
                 folderPreviewEntries = [];
                 previewed = false;
                 folderInput.value = '';
@@ -1231,10 +1709,12 @@ body.xl-admin-shell .nm-file-top{background:var(--xl-header)}
             }).then(loadData).finally(function () { busy = false; updateFileLabel(); });
             return;
         }
-        if (!selectedFile || !previewed || busy) return;
+        if (!selectedFile) return;
         busy = true; updateFileLabel(); setFeedback('', '');
-        request(root.dataset.createUrl, formForFile()).then(function () {
-            selectedFile = null; previewed = false; previewSchemes = []; input.value = '';
+        var importForm = formForFile();
+        importForm.append('bet_settings', JSON.stringify(importSettings));
+        request(root.dataset.createUrl, importForm).then(function () {
+            selectedFile = null; selectedImportToken = ''; previewed = false; previewSchemes = []; input.value = '';
             document.getElementById('nm-preview-list').hidden = true;
             document.getElementById('nm-preview-list').innerHTML = '';
             setFeedback('号码文件已加入监控', 'success');
@@ -1242,6 +1722,31 @@ body.xl-admin-shell .nm-file-top{background:var(--xl-header)}
         }).catch(function (error) { setFeedback(error.message, 'error'); })
             .finally(function () { busy = false; updateFileLabel(); });
     });
+
+    document.getElementById('nm-import-config-close').addEventListener('click', closeImportConfig);
+    document.getElementById('nm-import-config-cancel').addEventListener('click', closeImportConfig);
+    importConfigDialog.addEventListener('click', function (event) {
+        if (event.target.dataset.closeImportConfig) closeImportConfig();
+    });
+    document.querySelectorAll('input[name="nm-import-mode"]').forEach(function (radio) {
+        radio.addEventListener('change', updateImportMode);
+    });
+    document.querySelector('.nm-config-filter-details').addEventListener('change', function (event) {
+        var selectedOption = event.target;
+        if (!selectedOption || selectedOption.tagName !== 'INPUT'
+            || selectedOption.type !== 'checkbox'
+            || selectedOption.name.indexOf('nm-filter-') !== 0
+            || !selectedOption.checked) {
+            return;
+        }
+        document.querySelectorAll('.nm-config-filter-details input[type="checkbox"][name="' + selectedOption.name + '"]').forEach(function (option) {
+            if (option !== selectedOption) option.checked = false;
+        });
+    });
+    document.querySelectorAll('input[name="nm-bet-is-test"]').forEach(function (radio) {
+        radio.addEventListener('change', updateRealWindowVisibility);
+    });
+    document.getElementById('nm-bet-ladder').addEventListener('input', updateBetLadderPreview);
 
     document.getElementById('nm-board').addEventListener('click', function (event) {
         var ownerButton = event.target.closest('button[data-owner-uid]');
@@ -1360,6 +1865,7 @@ body.xl-admin-shell .nm-file-top{background:var(--xl-header)}
     document.addEventListener('fullscreenchange', updateFullscreenButton);
     document.addEventListener('keydown', function (event) {
         if (event.key !== 'Escape') return;
+        if (!importConfigDialog.hidden) { closeImportConfig(); return; }
         if (!schemeMenu.hidden) { hideSchemeMenu(); return; }
         if (!schemeDialog.hidden) closeScheme();
         else if (root.classList.contains('nm-mobile-draws-open')) closeDraws();

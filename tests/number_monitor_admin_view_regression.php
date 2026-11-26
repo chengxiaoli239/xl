@@ -45,6 +45,7 @@ function renderMonitor(bool $isSuperAdmin, int $ownerUid): string
             'lotteryTypes' => [8 => '幸运五'],
             'dashboard' => $dashboard,
             'historyRetentionDays' => 90,
+            'realPeriodCap' => 100000,
             'isSuperAdmin' => $isSuperAdmin,
             'ownerUid' => $ownerUid,
             'ownUid' => $isSuperAdmin ? 1 : 2,

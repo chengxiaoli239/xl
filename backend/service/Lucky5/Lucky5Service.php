@@ -2007,7 +2007,13 @@ class Lucky5Service { # 重庆7时彩登陆体系
         $time_consume = ($end_time-$start_time).'s';
         //sleep(10);
         //HN0898Service::synBalance($TzSystemsUsers->id); # 同步余额
-        $logArr = ['uid'=>$uid, 'account'=>$TzSystemsUsers->account, 'time_consume'=>$time_consume, 'username'=>$TzSystemsUsers->username, 'tz_system_id'=>$tz_system_id, 'url'=>$url, 'headers'=>$headers,'data'=>$data];
+        $logArr = [
+            'uid' => (int)$uid,
+            'tz_system_id' => (int)$tz_system_id,
+            'time_consume' => $time_consume,
+            'response_status' => is_array($data) ? ($data['Status'] ?? $data['status'] ?? null) : null,
+            'has_balance' => is_array($data) && isset($data['Data']['credit_balance']),
+        ];
         $desc = '';
         // 修复：使用$data而不是$rst
         if(isset($data['Status']) && $data['Status'] != 1){

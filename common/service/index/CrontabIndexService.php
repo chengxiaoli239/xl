@@ -2,10 +2,15 @@
 namespace common\service\index;
 
 use backend\models\thirdD\BetsBackend;
+use backend\models\NumberMonitorBetGroup;
+use backend\models\NumberMonitorFile;
+use backend\models\NumberMonitorScheme;
 use backend\models\TzSystemsUsers;
+use backend\models\UserSysPlans;
 use backend\service\BaseService;
 use common\service\CommonService;
 use common\service\chat\Tool_Common;
+use yii\db\Query;
 
 class  CrontabIndexService{
 
@@ -33,23 +38,7 @@ class  CrontabIndexService{
 
     public static function autoLogin(): array
     {
-        $query = TzSystemsUsers::find()->alias('u')
-            ->leftJoin('{{%tz_systems}} s', 'u.tz_system_id=s.id')
-            ->innerJoin('{{%user_sys_plans}} p', 'p.uid=u.uid AND FIND_IN_SET(u.tz_system_id, p.tz_sites)')
-            ->where([
-                'AND',
-                ['=', 'u.status', 1],
-                ['=', 'u.is_auto_login', 1],
-                ['<>', 'u.ssc_domain', ''],
-                ['=', 's.status', 1],
-                ['=', 'u.is_local_bet', BetsBackend::BET_TYPE_SERVER_API],
-                ['=', 'p.status', 1],
-                ['=', 'p.is_test', 0],
-                ['=', 'p.is_batch_simulate', 0],
-            ]);
-        $query->groupBy('u.id');
-        //$sql = $query->createCommand()->getRawSql();p($sql);
-        $TzSystemsUsers = $query->asArray()->all();
+        $TzSystemsUsers = self::autoLoginCandidateQuery()->asArray()->all();
         if(empty($TzSystemsUsers)) return ['status'=>200, 'msg'=>'为空'];
 
         foreach ($TzSystemsUsers as $TzSystemsUser){
@@ -94,6 +83,48 @@ class  CrontabIndexService{
         }
 
         return $rst??[];
+    }
+
+    public static function autoLoginCandidateQuery()
+    {
+        $regularPlans = (new Query())->select(new \yii\db\Expression('1'))
+            ->from(['p' => UserSysPlans::tableName()])
+            ->where('p.uid = u.uid')
+            ->andWhere('FIND_IN_SET(u.tz_system_id, p.tz_sites)')
+            ->andWhere([
+                'p.status' => 1,
+                'p.is_number_monitor' => 0,
+                'p.is_test' => 0,
+                'p.is_batch_simulate' => 0,
+            ]);
+        $monitorPlans = (new Query())->select(new \yii\db\Expression('1'))
+            ->from(['p' => UserSysPlans::tableName()])
+            ->innerJoin(['ms' => NumberMonitorScheme::tableName()], 'ms.id = p.number_monitor_scheme_id AND ms.uid = p.uid')
+            ->innerJoin(['mf' => NumberMonitorFile::tableName()], 'mf.id = ms.file_id AND mf.uid = ms.uid')
+            ->innerJoin(['mg' => NumberMonitorBetGroup::tableName()], 'mg.id = ms.bet_group_id AND mg.uid = ms.uid')
+            ->where('p.uid = u.uid')
+            ->andWhere('FIND_IN_SET(u.tz_system_id, p.tz_sites)')
+            ->andWhere([
+                'p.is_number_monitor' => 1,
+                'p.is_test' => 0,
+                'p.is_batch_simulate' => 0,
+                'ms.bet_mode' => 1,
+                'ms.bet_state' => [NumberMonitorScheme::BET_STATE_WAITING, NumberMonitorScheme::BET_STATE_ACTIVE],
+                'mf.status' => 1,
+                'mg.status' => NumberMonitorBetGroup::STATUS_ACTIVE,
+            ]);
+
+        return TzSystemsUsers::find()->alias('u')
+            ->leftJoin('{{%tz_systems}} s', 'u.tz_system_id=s.id')
+            ->where([
+                'AND',
+                ['=', 'u.status', 1],
+                ['=', 'u.is_auto_login', 1],
+                ['<>', 'u.ssc_domain', ''],
+                ['=', 's.status', 1],
+                ['=', 'u.is_local_bet', BetsBackend::BET_TYPE_SERVER_API],
+            ])->andWhere(['OR', ['EXISTS', $regularPlans], ['EXISTS', $monitorPlans]])
+            ->groupBy('u.id');
     }
 
 }

@@ -631,6 +631,18 @@ abstract class BetService extends BaseBetService {
             $qihao = $betErrorPlansTask->qihao;
             Tool_Common::log('/repeatErrorBet/'.__FUNCTION__, 'ERR', '用户计划下注脚本-2', ['task_id'=>$task_id, 'plan_id'=>$plan_id, 'uid'=>$uid, 'lottery_type'=>$lottery_type, 'account'=>$account, 'tz_system_id'=>$tz_system_id, 'qihao'=>$qihao]);
 
+            $monitorPlan = UserSysPlans::findOne([
+                'id' => (int)$plan_id,
+                'uid' => (int)$uid,
+                'is_number_monitor' => 1,
+            ]);
+            if ($monitorPlan && !NumberMonitorService::canPlaceBetPlan((int)$plan_id, (int)$uid, (string)$qihao)) {
+                $reason = '号码监控方案已暂停或删除，本期盘口投注已取消';
+                self::closeTask($task_id, $qihao, $activeQiHao, $account, $reason);
+                NumberMonitorService::markBetTaskNotSent((int)$plan_id, (string)$qihao, $task_id, $reason);
+                return $reason;
+            }
+
             $BetService = self::getBetObj($uid, $tz_system_id, $lottery_type);
             if($qihao == $activeQiHao){ # 0:云服务
                 $DataDealStatus = BetService::getDataDealStatus($lottery_type, $qihao, 'opProfitsPlans_status');
@@ -2220,7 +2232,7 @@ abstract class BetService extends BaseBetService {
             return '计划未处理完成';
         }
 
-        $where = ['AND', ['=', 'lottery_type', $lottery_type]];
+        $where = ['AND', ['=', 'lottery_type', $lottery_type], ['=', 'is_number_monitor', 0]];
         if(!empty($accountOrId)){
             $where[] = [ 'OR', ['=', 'account', $accountOrId], ['=', 'id', $accountOrId]];
         }else{
@@ -2322,8 +2334,12 @@ abstract class BetService extends BaseBetService {
             $t1 = microtime(true);
 
             $plan = UserSysPlans::findOne($planId);
-            if($isAuto == 1 && $plan->status != 1){
-                throw_info('计划未开启...');
+            if($isAuto == 1 && (int)$plan->status !== 1){
+                $isMonitorBetPlan = (int)$plan->is_number_monitor === 1
+                    && NumberMonitorService::canPlaceBetPlan((int)$plan->id, (int)$plan->uid, (string)$qiHao);
+                if(!$isMonitorBetPlan){
+                    throw_info('计划未开启...');
+                }
             }
             if(!DataDealStatus::find()->where(['next_qihao'=>$qiHao, 'status'=>2])->exists()){
                 throw_info('数据未处理完成');
@@ -2449,7 +2465,7 @@ abstract class BetService extends BaseBetService {
         $TzSystemsUsers = TzSystemsUsers::findOne(['access_token'=>$access_token]);
         $uid = $TzSystemsUsers->uid;
 
-        $Plans = UserSysPlans::find()->where(['uid'=>$uid, 'id'=>$plan_ids])->all();
+        $Plans = UserSysPlans::find()->where(['uid'=>$uid, 'id'=>$plan_ids, 'is_number_monitor'=>0])->all();
         foreach ($Plans as $plan){
             $tmpData = ['plan_id'=>$plan->id];
             $tmpData['codes'] = self::getCodes($plan->tz_type, $plan->buy_type, $plan->hz_Arr, $plan->id);

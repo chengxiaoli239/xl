@@ -15,6 +15,7 @@ use backend\models\UserSysPlans;
 use backend\service\clients\TzSystemUsersService;
 use common\models\AdminModel;
 use common\models\AuthAssignment;
+use common\service\CommonService;
 use common\service\cache\CacheKeyService;
 use common\tools\Tool_Common;
 use backend\models\User;
@@ -476,6 +477,29 @@ class UserService extends BaseService {
         $rst['data'] = $rstData;
 
         return $rst;
+    }
+
+    public static function isLocalMonitorBetLoginRequired($data=[]): array
+    {
+        $accessToken = is_array($data) ? (string)($data['access_token'] ?? '') : '';
+        if ($accessToken === '') {
+            return ['status' => 405, 'msg' => '非法请求', 'required' => false];
+        }
+
+        $account = TzSystemsUsers::findOne(['access_token' => $accessToken, 'status' => 1]);
+        if (!$account || !in_array((int)$account->is_local_bet, [
+            TzSystemsUsers::BET_TYPE_LOCAL_API,
+            TzSystemsUsers::BET_TYPE_LOCAL_SELENIUM,
+        ], true)) {
+            return ['status' => 200, 'msg' => '无需本地自动登录', 'required' => false];
+        }
+
+        $required = CommonService::hasRealMonitorBetPlanActiveSys((int)$account->tz_system_id, (int)$account->uid);
+        return [
+            'status' => 200,
+            'msg' => $required ? '真实号码监控投注需要本地盘口登录' : '没有需要本地盘口登录的真实号码监控方案',
+            'required' => $required,
+        ];
     }
 
     /***

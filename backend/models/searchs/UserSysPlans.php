@@ -45,6 +45,7 @@ class UserSysPlans extends UserSysPlansModel
     public function search($params)
     {
         $query = UserSysPlansModel::find();
+        $query->andWhere(['is_number_monitor' => 0]);
 
         // add conditions that should always apply here
 

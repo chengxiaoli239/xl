@@ -5,6 +5,7 @@ namespace backend\modules\forum\controllers;
 use backend\controllers\BaseController;
 use backend\components\AdminRequestLogPolicy;
 use backend\service\NumberMonitorService;
+use common\service\numberMonitor\NumberMonitorBetConfig;
 use common\models\AdminModel;
 use common\service\lottery\CommonLotteryService;
 use common\service\numberMonitor\NumberSchemeParser;
@@ -92,6 +93,7 @@ class NumberMonitorController extends BaseController
             'lotteryTypes' => NumberMonitorService::lotteryTypeOptions(),
             'dashboard' => $dashboard,
             'historyRetentionDays' => NumberMonitorService::historyRetentionDays(),
+            'realPeriodCap' => NumberMonitorService::realPeriodCap((int)$this->_user_id),
             'isSuperAdmin' => $isSuperAdmin,
             'ownerUid' => $ownerUid,
             'ownUid' => (int)$this->_user_id,
@@ -195,12 +197,17 @@ class NumberMonitorController extends BaseController
         try {
             $content = $this->getUploadedContent();
             $schemes = NumberSchemeParser::parse($content);
+            $betSettings = $this->readBetSettings($schemes);
             $file = UploadedFile::getInstanceByName('file');
             $result = NumberMonitorService::createFile(
                 (int)$this->_user_id,
                 $lotteryType,
                 $file ? $file->name : '号码方案.txt',
-                $schemes
+                $schemes,
+                false,
+                $betSettings,
+                (string)Yii::$app->request->post('batch_token', ''),
+                $content . "\0" . (string)Yii::$app->request->post('source_identity', $file ? $file->name : '')
             );
             return $this->jsonResponse(['success' => true, 'file' => $result]);
         } catch (\Throwable $exception) {
@@ -213,6 +220,7 @@ class NumberMonitorController extends BaseController
         try {
             $content = $this->getUploadedContent();
             $schemes = NumberSchemeParser::parse($content);
+            $betSettings = $this->readBetSettings($schemes);
             $file = UploadedFile::getInstanceByName('file');
             $title = trim(pathinfo($file->name, PATHINFO_FILENAME));
             foreach ($schemes as $index => &$scheme) {
@@ -225,7 +233,10 @@ class NumberMonitorController extends BaseController
                 (int)Yii::$app->request->post('lottery_type', 0),
                 (string)Yii::$app->request->post('folder_name', '文件夹导入'),
                 $schemes,
-                true
+                true,
+                $betSettings,
+                (string)Yii::$app->request->post('batch_token', ''),
+                $content . "\0" . (string)Yii::$app->request->post('source_identity', $file ? $file->name : '')
             );
             return $this->jsonResponse(['success' => true, 'file' => $result]);
         } catch (\Throwable $exception) {
@@ -279,6 +290,19 @@ class NumberMonitorController extends BaseController
             throw new \InvalidArgumentException('无法读取 TXT 文件');
         }
         return $content;
+    }
+
+    private function readBetSettings(array $schemes): array
+    {
+        $rawSettings = Yii::$app->request->post('bet_settings', '');
+        if ($rawSettings === '') {
+            return NumberMonitorBetConfig::normalize([], $schemes);
+        }
+        $settings = json_decode((string)$rawSettings, true);
+        if (!is_array($settings)) {
+            throw new \InvalidArgumentException('导入设置格式无效');
+        }
+        return NumberMonitorBetConfig::normalize($settings, $schemes);
     }
 
     private function isSuperAdmin(): bool
