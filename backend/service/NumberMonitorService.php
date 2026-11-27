@@ -836,7 +836,7 @@ class NumberMonitorService
                     'step' => $step,
                     'amount' => (string)$ladder[$step],
                     'is_test' => (int)($settings['is_test'] ?? 1),
-                    'business_id' => 'number-monitor-bet-' . $scheme->id . '-' . $scheme->bet_target_qihao,
+                    'business_id' => 'nm-bet-' . $scheme->id . '-' . $scheme->bet_target_qihao,
                 ])) {
                 Yii::$app->cache->set($lockKey, 1, 90);
                 $result['queued']++;

@@ -31,6 +31,7 @@ function checkMonitor($condition, $message)
 
 function push_queue_monitor($jobClass, array $params, $isRepush = false)
 {
+    $GLOBALS['numberMonitorQueuedJobs'][] = ['job_class' => $jobClass, 'params' => $params];
     return true;
 }
 
@@ -52,6 +53,7 @@ $app = new yii\console\Application([
         ],
     ],
 ]);
+$GLOBALS['numberMonitorQueuedJobs'] = [];
 $db = $app->db;
 $db->createCommand()->createTable('{{%ssc_kj_data}}', [
     'id' => 'BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY',
@@ -437,6 +439,16 @@ checkMonitor((int)NumberMonitorScheme::find()->select('bet_state')->where(['id' 
     && (int)NumberMonitorScheme::find()->select('bet_step')->where(['id' => $recoveredSchemeId])->scalar() === 1
     && (int)NumberMonitorScheme::find()->select('bet_wait_until_streak')->where(['id' => $recoveredSchemeId])->scalar() === 0,
     'a scheme paused only by exhausted ladder without attempts must recover at the first ladder step');
+$db->createCommand()->update('{{%number_monitor_schemes}}', [
+    'bet_target_qihao' => '20261127146',
+], ['id' => $noAttemptSchemeId])->execute();
+$placementStats = NumberMonitorService::queuePendingBetPlacements(10);
+$queuedPlacement = $GLOBALS['numberMonitorQueuedJobs'][0] ?? null;
+checkMonitor(($placementStats['queued'] ?? 0) === 1
+    && is_array($queuedPlacement)
+    && $queuedPlacement['job_class'] === \common\service\jobs\number_monitor\PlaceNumberMonitorBetJob::class
+    && strlen((string)($queuedPlacement['params']['business_id'] ?? '')) <= 32,
+    'monitor betting queue business ID must fit the production queue_log varchar(32) column');
 $reserveMethod = new ReflectionMethod(NumberMonitorService::class, 'reserveBetPeriodAmount');
 $reserveMethod->setAccessible(true);
 $reserveScheme = new NumberMonitorScheme();
