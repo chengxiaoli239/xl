@@ -754,7 +754,8 @@ class NumberMonitorService
             $claimedAt = time();
             $claimed = NumberMonitorBetDrawEvent::updateAll([
                 'status' => NumberMonitorBetDrawEvent::STATUS_QUEUED,
-                'attempts' => new Expression('attempts + 1'),
+                // The attempts column is an unsigned TINYINT, so stop incrementing at its limit.
+                'attempts' => new Expression('LEAST(attempts + 1, 255)'),
                 'updated_at' => $claimedAt,
             ], [
                 'id' => (int)$event->id,

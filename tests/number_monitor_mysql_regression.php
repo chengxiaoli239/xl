@@ -29,6 +29,11 @@ function checkMonitor($condition, $message)
     }
 }
 
+function push_queue_monitor($jobClass, array $params, $isRepush = false)
+{
+    return true;
+}
+
 $app = new yii\console\Application([
     'id' => 'number-monitor-mysql-test',
     'basePath' => dirname(__DIR__) . '/console',
@@ -404,6 +409,22 @@ checkMonitor($reserveMethod->invoke(null, 9011, 8, 'test-period', 0.10, $reserve
     && (int)(new Query())->select('real_period_cap')->from('{{%number_monitor_user_settings}}')
         ->where(['uid' => 9011])->scalar() === 100000,
     'real-bet amount reservation must lock or initialize the per-user settings row');
+$db->createCommand()->insert('{{%number_monitor_bet_draw_events}}', [
+    'lottery_type' => 8,
+    'draw_id' => $latestDrawId + 1,
+    'qihao' => 'regression-queued-event',
+    'status' => 0,
+    'attempts' => 255,
+    'created_at' => time() - 10,
+    'updated_at' => time() - 10,
+])->execute();
+$saturatedEventId = (int)$db->getLastInsertID();
+checkMonitor(NumberMonitorService::queuePendingBetDrawEvents(1) === 1
+    && (int)(new Query())->select('status')->from('{{%number_monitor_bet_draw_events}}')
+        ->where(['id' => $saturatedEventId])->scalar() === 1
+    && (int)(new Query())->select('attempts')->from('{{%number_monitor_bet_draw_events}}')
+        ->where(['id' => $saturatedEventId])->scalar() === 255,
+    'claiming a draw event at the unsigned tinyint retry limit must not overflow');
 
 $allFourDigitPatterns = [];
 for ($number = 0; $number < 10000; $number++) {
