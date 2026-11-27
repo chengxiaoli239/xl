@@ -784,7 +784,7 @@ class NumberMonitorService
         return $queued;
     }
 
-    public static function queuePendingBetPlacements(int $limit = 50): int
+    public static function queuePendingBetPlacements(int $limit = 50): array
     {
         $schemes = NumberMonitorScheme::find()->alias('s')
             ->select('s.*')
@@ -799,17 +799,26 @@ class NumberMonitorService
             ->andWhere(['<>', 's.bet_target_qihao', ''])
             ->orderBy(['s.bet_updated_at' => SORT_ASC, 's.id' => SORT_ASC])
             ->limit(max(1, min(200, $limit)))->all();
-        $queued = 0;
+        $result = [
+            'candidates' => count($schemes),
+            'queued' => 0,
+            'existing_attempt' => 0,
+            'locked' => 0,
+            'invalid_ladder' => 0,
+            'push_failed' => 0,
+        ];
         foreach ($schemes as $scheme) {
             $attempt = NumberMonitorBetAttempt::find()->where([
                 'scheme_id' => (int)$scheme->id,
                 'qihao' => (string)$scheme->bet_target_qihao,
             ])->one();
             if ($attempt && (int)$attempt->status !== NumberMonitorBetAttempt::STATUS_WAITING) {
+                $result['existing_attempt']++;
                 continue;
             }
             $lockKey = 'number-monitor-bet-queue:' . (int)$scheme->id . ':' . (string)$scheme->bet_target_qihao;
             if (!Yii::$app->cache->add($lockKey, 1, 20)) {
+                $result['locked']++;
                 continue;
             }
             $settings = json_decode((string)$scheme->bet_config, true);
@@ -818,6 +827,7 @@ class NumberMonitorService
             if (!isset($ladder[$step])) {
                 Yii::$app->cache->delete($lockKey);
                 self::pauseBetScheme($scheme, '投注梯度状态无效，请检查设置');
+                $result['invalid_ladder']++;
                 continue;
             }
             if (push_queue_monitor(\common\service\jobs\number_monitor\PlaceNumberMonitorBetJob::class, [
@@ -829,12 +839,13 @@ class NumberMonitorService
                     'business_id' => 'number-monitor-bet-' . $scheme->id . '-' . $scheme->bet_target_qihao,
                 ])) {
                 Yii::$app->cache->set($lockKey, 1, 90);
-                $queued++;
+                $result['queued']++;
             } else {
                 Yii::$app->cache->delete($lockKey);
+                $result['push_failed']++;
             }
         }
-        return $queued;
+        return $result;
     }
 
     public static function processBetDrawEvent(int $eventId): int
