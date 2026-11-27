@@ -897,6 +897,16 @@ class NumberMonitorService
                 NumberMonitorBetAttempt::STATUS_QUEUED, NumberMonitorBetAttempt::STATUS_FAILED]],
         ]);
 
+        // Do not replay bet-state transitions for draws already superseded by the monitor cursor.
+        // The scheme streak already reflects the latest processed draw, so only the newest event
+        // can safely trigger a new placement after a queue backlog.
+        if ((int)$event->draw_id < self::processedDrawIdForLottery((int)$event->lottery_type)) {
+            $event->status = NumberMonitorBetDrawEvent::STATUS_DONE;
+            $event->updated_at = time();
+            $event->save(false);
+            return 0;
+        }
+
         $schemes = NumberMonitorScheme::find()->alias('s')
             ->innerJoin(NumberMonitorFile::tableName() . ' f', 'f.id = s.file_id')
             ->innerJoin(NumberMonitorBetGroup::tableName() . ' g', 'g.id = s.bet_group_id')
@@ -910,7 +920,10 @@ class NumberMonitorService
         foreach ($schemes as $scheme) {
             $transaction = Yii::$app->db->beginTransaction();
             try {
-                $lockedScheme = NumberMonitorScheme::find()->where(['id' => (int)$scheme->id])->forUpdate()->one();
+                $lockedScheme = NumberMonitorScheme::findBySql(
+                    'SELECT * FROM ' . NumberMonitorScheme::tableName() . ' WHERE id = :id FOR UPDATE',
+                    [':id' => (int)$scheme->id]
+                )->one();
                 if (!$lockedScheme || (int)$lockedScheme->last_bet_draw_id >= (int)$event->draw_id
                     || (int)$lockedScheme->last_draw_id < (int)$event->draw_id) {
                     $transaction->rollBack();
@@ -1280,13 +1293,19 @@ class NumberMonitorService
     {
         $transaction = Yii::$app->db->beginTransaction();
         try {
-            $setting = NumberMonitorUserSetting::find()->where(['uid' => $uid])->forUpdate()->one();
+            $setting = NumberMonitorUserSetting::findBySql(
+                'SELECT * FROM ' . NumberMonitorUserSetting::tableName() . ' WHERE uid = :uid FOR UPDATE',
+                [':uid' => $uid]
+            )->one();
             if (!$setting) {
                 $setting = new NumberMonitorUserSetting();
                 $setting->setAttributes(['uid' => $uid, 'real_period_cap' => NumberMonitorBetConfig::DEFAULT_REAL_PERIOD_CAP,
                     'updated_at' => time()], false);
                 $setting->save(false);
-                $setting = NumberMonitorUserSetting::find()->where(['uid' => $uid])->forUpdate()->one();
+                $setting = NumberMonitorUserSetting::findBySql(
+                    'SELECT * FROM ' . NumberMonitorUserSetting::tableName() . ' WHERE uid = :uid FOR UPDATE',
+                    [':uid' => $uid]
+                )->one();
             }
             $used = (float)NumberMonitorBetAttempt::find()->where([
                 'uid' => $uid, 'lottery_type' => $lotteryType, 'qihao' => $qihao,

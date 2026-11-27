@@ -34,6 +34,9 @@ $app = new yii\console\Application([
     'basePath' => dirname(__DIR__) . '/console',
     'runtimePath' => sys_get_temp_dir(),
     'components' => [
+        'cache' => [
+            'class' => yii\caching\ArrayCache::class,
+        ],
         'db' => [
             'class' => yii\db\Connection::class,
             'dsn' => $dsn,
@@ -87,6 +90,15 @@ $migration = new m261115_000002_add_occurrence_count_to_number_monitor_patterns(
 $migration->safeUp();
 $migration = new m261125_000001_add_number_monitor_betting();
 $migration->safeUp();
+$db->createCommand()->createTable('{{%data_deal_status}}', [
+    'id' => 'INT NOT NULL AUTO_INCREMENT PRIMARY KEY',
+    'lottery_type' => 'SMALLINT NOT NULL',
+    'qihao' => 'VARCHAR(24) NOT NULL',
+    'next_qihao' => 'VARCHAR(24) NULL',
+    'opProfitsPlans_status' => 'TINYINT NOT NULL DEFAULT 0',
+    'created_at' => 'INT NOT NULL DEFAULT 0',
+    'updated_at' => 'INT NOT NULL DEFAULT 0',
+])->execute();
 
 function addLoginTestPlan($db, int $uid, int $systemId, array $attributes = []): int
 {
@@ -326,6 +338,72 @@ checkMonitor(NumberMonitorService::processPendingDraws(8) === 1, 'bulk draw not 
 $elapsedMs = round((microtime(true) - $startedAt) * 1000);
 checkMonitor((int)NumberMonitorScheme::find()->where(['current_status' => 1, 'streak_count' => 1])->count() === 1000,
     'bulk monitor did not update all 1000 schemes');
+
+$latestDraw = (new Query())->select(['id', 'qihao'])->from('{{%ssc_kj_data}}')
+    ->where(['lottery_type' => 8])->orderBy(['id' => SORT_DESC])->one();
+checkMonitor($latestDraw, 'latest monitor draw fixture is missing');
+$latestDrawId = (int)$latestDraw['id'];
+$staleDraw = (new Query())->select(['id', 'qihao'])->from('{{%ssc_kj_data}}')
+    ->where(['id' => $latestDrawId - 1, 'lottery_type' => 8])->one();
+checkMonitor($staleDraw, 'stale monitor draw fixture is missing');
+$db->createCommand()->batchInsert('{{%data_deal_status}}',
+    ['lottery_type', 'qihao', 'next_qihao', 'opProfitsPlans_status', 'created_at', 'updated_at'], [
+        [8, (string)$staleDraw['qihao'], (string)$staleDraw['qihao'], 2, time(), time()],
+        [8, (string)$latestDraw['qihao'], (string)$latestDraw['qihao'], 2, time(), time()],
+    ])->execute();
+$db->createCommand()->insert('{{%number_monitor_files}}', [
+    'uid' => 9010, 'lottery_type' => 8, 'name' => 'bet-state-regression.txt', 'status' => 1,
+    'scheme_count' => 1, 'created_at' => time(), 'updated_at' => time(),
+])->execute();
+$betStateFileId = (int)$db->getLastInsertID();
+$db->createCommand()->insert('{{%number_monitor_bet_groups}}', [
+    'uid' => 9010, 'lottery_type' => 8, 'batch_token' => 'bet-state-regression',
+    'settings_hash' => hash('sha256', 'bet-state-regression'), 'name' => 'bet-state-regression',
+    'status' => 1, 'created_at' => time(), 'updated_at' => time(),
+])->execute();
+$betStateGroupId = (int)$db->getLastInsertID();
+$db->createCommand()->insert('{{%number_monitor_schemes}}', [
+    'file_id' => $betStateFileId, 'bet_group_id' => $betStateGroupId, 'bet_plan_id' => null,
+    'source_hash' => hash('sha256', 'bet-state-regression-scheme'), 'bet_mode' => 1,
+    'bet_config' => json_encode(['trigger_misses' => 2, 'ladder' => ['0.10'], 'is_test' => 1]),
+    'bet_state' => NumberMonitorScheme::BET_STATE_WAITING, 'bet_step' => 0,
+    'bet_wait_until_streak' => 0, 'last_bet_draw_id' => 0,
+    'uid' => 9010, 'lottery_type' => 8, 'line_no' => 1, 'title' => 'bet-state-regression',
+    'fixed_count' => 4, 'pattern_count' => 1, 'started_draw_id' => $latestDrawId - 2,
+    'last_draw_id' => $latestDrawId, 'last_qihao' => (string)$latestDraw['qihao'],
+    'current_status' => NumberMonitorScheme::STATUS_MISS, 'streak_count' => 1,
+    'created_at' => time(), 'updated_at' => time(), 'bet_updated_at' => time(),
+])->execute();
+$betStateSchemeId = (int)$db->getLastInsertID();
+$db->createCommand()->batchInsert('{{%number_monitor_bet_draw_events}}',
+    ['lottery_type', 'draw_id', 'qihao', 'status', 'attempts', 'created_at', 'updated_at'], [
+        [8, $latestDrawId - 1, (string)$staleDraw['qihao'], 0, 0, time(), time()],
+        [8, $latestDrawId, (string)$latestDraw['qihao'], 0, 0, time(), time()],
+    ])->execute();
+$staleEventId = (int)(new Query())->select('id')->from('{{%number_monitor_bet_draw_events}}')
+    ->where(['lottery_type' => 8, 'draw_id' => $latestDrawId - 1])->scalar();
+$currentEventId = (int)(new Query())->select('id')->from('{{%number_monitor_bet_draw_events}}')
+    ->where(['lottery_type' => 8, 'draw_id' => $latestDrawId])->scalar();
+Yii::$app->cache->set(\common\service\cache\CacheKeyService::lotteryDealStatus(8, (string)$staleDraw['qihao'], 'opProfitsPlans_status'), 2, 300);
+Yii::$app->cache->set(\common\service\cache\CacheKeyService::lotteryDealStatus(8, (string)$latestDraw['qihao'], 'opProfitsPlans_status'), 2, 300);
+checkMonitor(NumberMonitorService::processBetDrawEvent($staleEventId) === 0
+    && (int)(new Query())->select('status')->from('{{%number_monitor_bet_draw_events}}')
+        ->where(['id' => $staleEventId])->scalar() === 2
+    && (int)NumberMonitorScheme::find()->select('last_bet_draw_id')->where(['id' => $betStateSchemeId])->scalar() === 0,
+    'stale bet draw events must be completed without replaying a bet-state transition');
+checkMonitor(NumberMonitorService::processBetDrawEvent($currentEventId) === 1
+    && (int)(new Query())->select('status')->from('{{%number_monitor_bet_draw_events}}')
+        ->where(['id' => $currentEventId])->scalar() === 2
+    && (int)NumberMonitorScheme::find()->select('last_bet_draw_id')->where(['id' => $betStateSchemeId])->scalar() === $latestDrawId,
+    'current bet draw event must use a row lock and advance the scheme cursor');
+$reserveMethod = new ReflectionMethod(NumberMonitorService::class, 'reserveBetPeriodAmount');
+$reserveMethod->setAccessible(true);
+$reserveScheme = new NumberMonitorScheme();
+$reserveScheme->setAttributes(['id' => $betStateSchemeId, 'uid' => 9011, 'lottery_type' => 8], false);
+checkMonitor($reserveMethod->invoke(null, 9011, 8, 'test-period', 0.10, $reserveScheme, ['1234'], 0) === true
+    && (int)(new Query())->select('real_period_cap')->from('{{%number_monitor_user_settings}}')
+        ->where(['uid' => 9011])->scalar() === 100000,
+    'real-bet amount reservation must lock or initialize the per-user settings row');
 
 $allFourDigitPatterns = [];
 for ($number = 0; $number < 10000; $number++) {
