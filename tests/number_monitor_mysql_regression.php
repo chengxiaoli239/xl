@@ -379,6 +379,20 @@ $db->createCommand()->insert('{{%number_monitor_schemes}}', [
     'created_at' => time(), 'updated_at' => time(), 'bet_updated_at' => time(),
 ])->execute();
 $betStateSchemeId = (int)$db->getLastInsertID();
+$db->createCommand()->insert('{{%number_monitor_schemes}}', [
+    'file_id' => $betStateFileId, 'bet_group_id' => $betStateGroupId, 'bet_plan_id' => null,
+    'source_hash' => hash('sha256', 'bet-state-no-attempt-regression'), 'bet_mode' => 1,
+    'bet_config' => json_encode(['trigger_misses' => 2, 'ladder' => ['0.10', '0.20', '0.30'], 'is_test' => 1]),
+    'bet_state' => NumberMonitorScheme::BET_STATE_ACTIVE, 'bet_step' => 3,
+    'bet_wait_until_streak' => 0, 'last_bet_draw_id' => $latestDrawId - 1,
+    'bet_target_qihao' => (string)$staleDraw['qihao'],
+    'uid' => 9010, 'lottery_type' => 8, 'line_no' => 2, 'title' => 'bet-state-no-attempt-regression',
+    'fixed_count' => 4, 'pattern_count' => 1, 'started_draw_id' => $latestDrawId - 2,
+    'last_draw_id' => $latestDrawId, 'last_qihao' => (string)$latestDraw['qihao'],
+    'current_status' => NumberMonitorScheme::STATUS_MISS, 'streak_count' => 5,
+    'created_at' => time(), 'updated_at' => time(), 'bet_updated_at' => time(),
+])->execute();
+$noAttemptSchemeId = (int)$db->getLastInsertID();
 $db->createCommand()->batchInsert('{{%number_monitor_bet_draw_events}}',
     ['lottery_type', 'draw_id', 'qihao', 'status', 'attempts', 'created_at', 'updated_at'], [
         [8, $latestDrawId - 1, (string)$staleDraw['qihao'], 0, 0, time(), time()],
@@ -394,11 +408,15 @@ checkMonitor(NumberMonitorService::processBetDrawEvent($staleEventId) === 0
         ->where(['id' => $staleEventId])->scalar() === 2
     && (int)NumberMonitorScheme::find()->select('last_bet_draw_id')->where(['id' => $betStateSchemeId])->scalar() === 0,
     'stale bet draw events must be completed without replaying a bet-state transition');
-checkMonitor(NumberMonitorService::processBetDrawEvent($currentEventId) === 1
+checkMonitor(NumberMonitorService::processBetDrawEvent($currentEventId) === 2
     && (int)(new Query())->select('status')->from('{{%number_monitor_bet_draw_events}}')
         ->where(['id' => $currentEventId])->scalar() === 2
     && (int)NumberMonitorScheme::find()->select('last_bet_draw_id')->where(['id' => $betStateSchemeId])->scalar() === $latestDrawId,
     'current bet draw event must use a row lock and advance the scheme cursor');
+checkMonitor((int)NumberMonitorScheme::find()->select('bet_state')->where(['id' => $noAttemptSchemeId])->scalar()
+        === NumberMonitorScheme::BET_STATE_ACTIVE
+    && (int)NumberMonitorScheme::find()->select('bet_step')->where(['id' => $noAttemptSchemeId])->scalar() === 1,
+    'a missing bet attempt must not consume ladder steps');
 $reserveMethod = new ReflectionMethod(NumberMonitorService::class, 'reserveBetPeriodAmount');
 $reserveMethod->setAccessible(true);
 $reserveScheme = new NumberMonitorScheme();

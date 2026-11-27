@@ -1040,6 +1040,20 @@ class NumberMonitorService
         }
 
         $step = (int)$scheme->bet_step;
+        if ((int)$scheme->bet_state === NumberMonitorScheme::BET_STATE_ACTIVE) {
+            $previousAttempt = $scheme->bet_target_qihao !== null && (string)$scheme->bet_target_qihao !== ''
+                ? NumberMonitorBetAttempt::find()->where([
+                    'scheme_id' => (int)$scheme->id,
+                    'qihao' => (string)$scheme->bet_target_qihao,
+                ])->exists()
+                : false;
+            if (!$previousAttempt) {
+                $hasAnyAttempt = NumberMonitorBetAttempt::find()->where([
+                    'scheme_id' => (int)$scheme->id,
+                ])->exists();
+                $step = $hasAnyAttempt ? max(0, $step - 1) : 0;
+            }
+        }
         if ((int)$scheme->bet_state === NumberMonitorScheme::BET_STATE_ACTIVE && $step >= count($ladder)) {
             if (empty($settings['continue_after_ladder'])) {
                 $scheme->bet_state = NumberMonitorScheme::BET_STATE_WAITING;
