@@ -1029,6 +1029,20 @@ class NumberMonitorService
             return;
         }
 
+        $hasAnyBetAttempt = NumberMonitorBetAttempt::find()->where([
+            'scheme_id' => (int)$scheme->id,
+        ])->exists();
+        if (!$hasAnyBetAttempt
+            && (int)$scheme->bet_state === NumberMonitorScheme::BET_STATE_WAITING
+            && in_array((string)$scheme->bet_pause_reason, [
+                '梯度走完仍未中，等待重新累计遗漏期数',
+                '梯度走完仍未中，等待重新达到遗漏期数',
+            ], true)) {
+            $scheme->bet_step = 0;
+            $scheme->bet_wait_until_streak = 0;
+            $scheme->bet_pause_reason = null;
+        }
+
         if ((int)$scheme->current_status === NumberMonitorScheme::STATUS_HIT) {
             $scheme->bet_state = NumberMonitorScheme::BET_STATE_WAITING;
             $scheme->bet_step = 0;
@@ -1048,10 +1062,7 @@ class NumberMonitorService
                 ])->exists()
                 : false;
             if (!$previousAttempt) {
-                $hasAnyAttempt = NumberMonitorBetAttempt::find()->where([
-                    'scheme_id' => (int)$scheme->id,
-                ])->exists();
-                $step = $hasAnyAttempt ? max(0, $step - 1) : 0;
+                $step = $hasAnyBetAttempt ? max(0, $step - 1) : 0;
             }
         }
         if ((int)$scheme->bet_state === NumberMonitorScheme::BET_STATE_ACTIVE && $step >= count($ladder)) {
