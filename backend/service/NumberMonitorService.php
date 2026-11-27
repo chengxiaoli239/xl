@@ -853,6 +853,9 @@ class NumberMonitorService
             if (!$event || (int)$event->status === NumberMonitorBetDrawEvent::STATUS_DONE) {
                 return 0;
             }
+            if (self::completeIfSupersededBetDrawEvent($event)) {
+                return 0;
+            }
             $earlierEventExists = NumberMonitorBetDrawEvent::find()->where([
                 'lottery_type' => (int)$event->lottery_type,
                 'status' => [NumberMonitorBetDrawEvent::STATUS_PENDING, NumberMonitorBetDrawEvent::STATUS_QUEUED],
@@ -874,6 +877,18 @@ class NumberMonitorService
         } finally {
             Yii::$app->cache->delete($lotteryLockKey);
         }
+    }
+
+    private static function completeIfSupersededBetDrawEvent(NumberMonitorBetDrawEvent $event): bool
+    {
+        if ((int)$event->draw_id >= self::processedDrawIdForLottery((int)$event->lottery_type)) {
+            return false;
+        }
+
+        $event->status = NumberMonitorBetDrawEvent::STATUS_DONE;
+        $event->updated_at = time();
+        $event->save(false);
+        return true;
     }
 
     private static function processBetDrawEventLocked(NumberMonitorBetDrawEvent $event): int
@@ -898,13 +913,9 @@ class NumberMonitorService
                 NumberMonitorBetAttempt::STATUS_QUEUED, NumberMonitorBetAttempt::STATUS_FAILED]],
         ]);
 
-        // Do not replay bet-state transitions for draws already superseded by the monitor cursor.
         // The scheme streak already reflects the latest processed draw, so only the newest event
         // can safely trigger a new placement after a queue backlog.
-        if ((int)$event->draw_id < self::processedDrawIdForLottery((int)$event->lottery_type)) {
-            $event->status = NumberMonitorBetDrawEvent::STATUS_DONE;
-            $event->updated_at = time();
-            $event->save(false);
+        if (self::completeIfSupersededBetDrawEvent($event)) {
             return 0;
         }
 

@@ -353,7 +353,6 @@ $staleDraw = (new Query())->select(['id', 'qihao'])->from('{{%ssc_kj_data}}')
 checkMonitor($staleDraw, 'stale monitor draw fixture is missing');
 $db->createCommand()->batchInsert('{{%data_deal_status}}',
     ['lottery_type', 'qihao', 'next_qihao', 'opProfitsPlans_status', 'created_at', 'updated_at'], [
-        [8, (string)$staleDraw['qihao'], (string)$staleDraw['qihao'], 2, time(), time()],
         [8, (string)$latestDraw['qihao'], (string)$latestDraw['qihao'], 2, time(), time()],
     ])->execute();
 $db->createCommand()->insert('{{%number_monitor_files}}', [
@@ -389,7 +388,6 @@ $staleEventId = (int)(new Query())->select('id')->from('{{%number_monitor_bet_dr
     ->where(['lottery_type' => 8, 'draw_id' => $latestDrawId - 1])->scalar();
 $currentEventId = (int)(new Query())->select('id')->from('{{%number_monitor_bet_draw_events}}')
     ->where(['lottery_type' => 8, 'draw_id' => $latestDrawId])->scalar();
-Yii::$app->cache->set(\common\service\cache\CacheKeyService::lotteryDealStatus(8, (string)$staleDraw['qihao'], 'opProfitsPlans_status'), 2, 300);
 Yii::$app->cache->set(\common\service\cache\CacheKeyService::lotteryDealStatus(8, (string)$latestDraw['qihao'], 'opProfitsPlans_status'), 2, 300);
 checkMonitor(NumberMonitorService::processBetDrawEvent($staleEventId) === 0
     && (int)(new Query())->select('status')->from('{{%number_monitor_bet_draw_events}}')
