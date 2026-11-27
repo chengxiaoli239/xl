@@ -31,15 +31,19 @@ class ProcessNumberMonitorBetDrawJob extends CommonJob
             return '开奖投注状态正在处理';
         }
         try {
-            NumberMonitorService::processBetDrawEvent($eventId);
-            NumberMonitorService::queuePendingBetDrawEvents();
-            NumberMonitorService::queuePendingBetPlacements();
+            $processedSchemes = NumberMonitorService::processBetDrawEvent($eventId);
+            $queuedDrawEvents = NumberMonitorService::queuePendingBetDrawEvents();
+            $queuedBetPlacements = NumberMonitorService::queuePendingBetPlacements();
         } catch (\Throwable $exception) {
             NumberMonitorService::retryBetDrawEvent($eventId);
             throw $exception;
         } finally {
             \Yii::$app->cache->delete($lockKey);
         }
-        return true;
+        return [
+            'processed_schemes' => $processedSchemes,
+            'queued_draw_events' => $queuedDrawEvents,
+            'queued_bet_placements' => $queuedBetPlacements,
+        ];
     }
 }
