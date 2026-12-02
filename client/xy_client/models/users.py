@@ -93,12 +93,12 @@ def updateUserAgentInfo(updateData=None, access_token=''):
             # 如果查询结果为空，插入一条记录
             insert_sql = "INSERT INTO users (access_token, agent_domain, agent_account, agent_password, updated_at, created_at) VALUES (?, ?, ?, ?, ?, ?)"
             cursor.execute(insert_sql, (access_token, updateData['agent_domain'], updateData['agent_account'], updateData['agent_password'], current_timestamp, current_timestamp))
-            print(f'✅ updateUserAgentInfo: 插入新记录成功 - access_token: {access_token[:20]}...')
+            print('✅ updateUserAgentInfo: 插入新记录成功 - access_token已设置')
         else:
             # 如果查询结果存在，更新记录
             update_sql = "UPDATE users SET agent_domain = ?, agent_account = ?, agent_password = ?, updated_at = ? WHERE access_token = ?"
             cursor.execute(update_sql, (updateData['agent_domain'], updateData['agent_account'], updateData['agent_password'], current_timestamp, access_token))
-            print(f'✅ updateUserAgentInfo: 更新记录成功 - access_token: {access_token[:20]}...')
+            print('✅ updateUserAgentInfo: 更新记录成功 - access_token已设置')
         
         # 提交事务
         conn.commit()
