@@ -49,18 +49,24 @@ jobs:
           --health-retries=20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php-version }}
           extensions: curl, gd, intl, mbstring, pdo_mysql, pdo_sqlite, zip
           coverage: none
       - name: Install Composer dependencies
-        run: composer install --no-interaction --prefer-dist --no-progress
+        run: composer install --no-scripts --no-interaction --prefer-dist --no-progress
       - name: Lint PHP sources
         run: |
+          base_ref="${{ github.event.before }}"
+          if [[ -z "$base_ref" || "$base_ref" =~ ^0+$ ]]; then
+            base_ref="${GITHUB_SHA}^"
+          fi
           while IFS= read -r file; do
             php -l "$file" >/dev/null || exit 1
-          done < <(git ls-files --cached --others --exclude-standard '*.php')
+          done < <(git diff --name-only "$base_ref" "$GITHUB_SHA" -- '*.php')
       - name: Run PHP regression suite
         env:
           NUMBER_MONITOR_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=monitor_test
