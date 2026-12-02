@@ -22,6 +22,7 @@ use backend\service\BetService;
 use backend\service\clients\TzSystemUsersService;
 use backend\service\PoxyIPService;
 use backend\service\UserService;
+use backend\service\NumberMonitorService;
 use backend\service\UserSysPlansService;
 use common\models\AdminModel;
 use common\service\CommonService;
@@ -60,6 +61,7 @@ class UserController extends BaseController
                     'delete' => ['POST'],
                     'switch-is-local-bet' => ['POST'],
                     'initialize-account' => ['POST'],
+                    'set-number-monitor-scheme-limit' => ['POST'],
                 ],
             ],
         ];
@@ -211,12 +213,14 @@ class UserController extends BaseController
                 }
             }
 
-            $deleteIfAvailable = static function ($modelClass, array $condition) {
+            $physicalDeleteIfAvailable = static function ($modelClass, array $condition) {
                 try {
                     if (Yii::$app->db->schema->getTableSchema($modelClass::tableName(), true) === null) {
                         return 0;
                     }
-                    return $modelClass::deleteAll($condition);
+                    return Yii::$app->db->createCommand()
+                        ->delete($modelClass::tableName(), $condition)
+                        ->execute();
                 } catch (\Throwable $e) {
                     throw $e;
                 }
@@ -240,13 +244,13 @@ class UserController extends BaseController
             }
 
             if ($exclusivePlanIds) {
-                $deleted['import_plan_codes'] = ImportPlanCodes::deleteAll(['uid' => $uid, 'plan_id' => $exclusivePlanIds]);
-                $deleted['plan_static_profits'] = PlanStaticProfits::deleteAll(['uid' => $uid, 'plan_id' => $exclusivePlanIds]);
-                $deleted['plan_period_profits'] = PlanPeriodProfits::deleteAll(['uid' => $uid, 'plan_id' => $exclusivePlanIds]);
-                $deleted['plan_ab_records'] = $deleteIfAvailable(PlanAbRecord::class, ['uid' => $uid, 'plan_id' => $exclusivePlanIds]);
-                $deleted['plan_profit_stat_group_plans'] = $deleteIfAvailable(PlanProfitStatGroupPlan::class, ['plan_id' => $exclusivePlanIds]);
-                $deleted['static_profits'] = $deleteIfAvailable(StaticProfits::class, ['uid' => $uid, 'plan_id' => $exclusivePlanIds]);
-                $deleted['user_sys_plans'] = UserSysPlans::deleteAll(['uid' => $uid, 'id' => $exclusivePlanIds]);
+                $deleted['import_plan_codes'] = $physicalDeleteIfAvailable(ImportPlanCodes::class, ['uid' => $uid, 'plan_id' => $exclusivePlanIds]);
+                $deleted['plan_static_profits'] = $physicalDeleteIfAvailable(PlanStaticProfits::class, ['uid' => $uid, 'plan_id' => $exclusivePlanIds]);
+                $deleted['plan_period_profits'] = $physicalDeleteIfAvailable(PlanPeriodProfits::class, ['uid' => $uid, 'plan_id' => $exclusivePlanIds]);
+                $deleted['plan_ab_records'] = $physicalDeleteIfAvailable(PlanAbRecord::class, ['uid' => $uid, 'plan_id' => $exclusivePlanIds]);
+                $deleted['plan_profit_stat_group_plans'] = $physicalDeleteIfAvailable(PlanProfitStatGroupPlan::class, ['plan_id' => $exclusivePlanIds]);
+                $deleted['static_profits'] = $physicalDeleteIfAvailable(StaticProfits::class, ['uid' => $uid, 'plan_id' => $exclusivePlanIds]);
+                $deleted['user_sys_plans'] = $physicalDeleteIfAvailable(UserSysPlans::class, ['uid' => $uid, 'id' => $exclusivePlanIds]);
             } else {
                 $deleted['import_plan_codes'] = 0;
                 $deleted['plan_static_profits'] = 0;
@@ -258,11 +262,11 @@ class UserController extends BaseController
             }
             $deleted['shared_plans_detached'] = count($sharedPlanIds);
 
-            $deleted['betting_records'] = BettingRecords::deleteAll([
+            $deleted['betting_records'] = $physicalDeleteIfAvailable(BettingRecords::class, [
                 'uid' => $uid,
                 'tz_system_id' => $tzSystemId,
             ]);
-            $deleted['bet_error_plans_task'] = BetErrorPlansTask::deleteAll([
+            $deleted['bet_error_plans_task'] = $physicalDeleteIfAvailable(BetErrorPlansTask::class, [
                 'uid' => $uid,
                 'tz_system_id' => $tzSystemId,
             ]);
@@ -369,12 +373,20 @@ class UserController extends BaseController
 
             $queryParams['TzSystemsUsers']['user_type'] = $user_type;
             $dataProvider = $searchModel->search($queryParams);
+            $pageModels = $dataProvider->getModels();
+            $schemeCapacities = NumberMonitorService::schemeCapacityForUsers(array_map(static function ($model) {
+                return (int)$model->uid;
+            }, $pageModels));
+            $canEditSchemeLimits = (int)$user->id === 1 && (int)$user->status === AdminModel::STATUS_ACTIVE
+                && (int)$user->user_type === AdminModel::USER_TYPE_SUPER_ADMIN;
 
             return $this->render('view_admin', [
                 'searchModel' => $searchModel,
                 'dataProvider' => $dataProvider,
                 'userTypes' => $userTypes,
                 'user_type' => $user_type,
+                'schemeCapacities' => $schemeCapacities,
+                'canEditSchemeLimits' => $canEditSchemeLimits,
             ]);
 
         }else {
@@ -386,6 +398,26 @@ class UserController extends BaseController
                 'models' => $model
             ]);
         }
+    }
+
+    public function actionSetNumberMonitorSchemeLimit()
+    {
+        $identity = Yii::$app->user->identity;
+        if (Yii::$app->user->isGuest || (int)Yii::$app->user->id !== 1
+            || !$identity || (int)$identity->status !== AdminModel::STATUS_ACTIVE
+            || (int)$identity->user_type !== AdminModel::USER_TYPE_SUPER_ADMIN) {
+            throw new ForbiddenHttpException('无权修改账号的号码监控方案上限');
+        }
+
+        $uid = (int)Yii::$app->request->post('uid', 0);
+        $limit = (int)Yii::$app->request->post('max_scheme_count', 0);
+        try {
+            NumberMonitorService::setAccountSchemeLimit($uid, $limit);
+            Yii::$app->session->setFlash('success', '账号号码监控方案上限已保存');
+        } catch (\Throwable $exception) {
+            Yii::$app->session->setFlash('error', $exception->getMessage());
+        }
+        return $this->redirect(['view']);
     }
 
     /**

@@ -44,6 +44,11 @@ class BetErrorPlansTask extends \common\models\base\BaseModel
 {
     public $plan_ids;
 
+    public function getNumberMonitorScheme()
+    {
+        return $this->hasOne(NumberMonitorScheme::class, ['bet_plan_id' => 'plan_id']);
+    }
+
     const STATUS_WAIT = 0;
     const STATUS_SUCCESS = 2;
     const STATUS_FAIL = 3;

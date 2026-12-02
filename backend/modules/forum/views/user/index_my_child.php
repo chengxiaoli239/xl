@@ -120,7 +120,7 @@ $(function () {
         var username = $(this).data('username');
         var access_token = $(this).data('access_token');
         $("#copy_tip_msg_title").html("用户[<strong>" + username + "</strong>]");
-        $("#copy_tip_msg").html('http://' + window.location.host + '\r\n' + desc);
+        $("#copy_tip_msg").html(window.location.protocol + '//' + window.location.host + '\r\n' + desc);
         $("#tz_user_id").val($(this).data('id'))
         $("#copy_access_token").html("access_token：[<strong>" + access_token + "</strong>]");
         $("#act").val('act-user-copy');

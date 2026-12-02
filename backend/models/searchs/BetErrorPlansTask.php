@@ -44,6 +44,7 @@ class BetErrorPlansTask extends BetErrorPlansTaskModel
     public function search($params)
     {
         $query = BetErrorPlansTaskModel::find();
+        $query->with(['numberMonitorScheme']);
 
         // add conditions that should always apply here
 

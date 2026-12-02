@@ -31,7 +31,6 @@ use common\framework\Redis;
 use common\kj\cqssc\CqsscKcw;
 use common\service\cache\CacheKeyService;
 use common\service\jobs\plan\UserPlanBetJob;
-use common\service\jobs\plan\UserTaskBetJob;
 use common\service\lottery\aozhou5\jobs\AoZhou5BetJobs;
 use common\service\lottery\LotteryTypeService;
 use common\service\proxy\ProxyBaseService;
@@ -39,6 +38,8 @@ use common\service\ssc\QihaoService;
 use common\tools\RedisLock;
 use Yii;
 use backend\models\BettingRecords;
+use backend\models\NumberMonitorBetAttempt;
+use backend\models\NumberMonitorScheme;
 use backend\models\Num4Type;
 use backend\models\SysPlansCodes;
 use backend\models\TzSystems;
@@ -652,11 +653,63 @@ abstract class BetService extends BaseBetService {
                     throw new Exception('计划未处理完成'.$lottery_type.'_'.$qihao);
                 }
 
+                if (NumberMonitorService::shouldEnsureRealBetLoginAtExecution(
+                    $monitorPlan !== null,
+                    (int)$is_local_bet
+                )) {
+                    $monitorSchemeId = (int)$monitorPlan->number_monitor_scheme_id;
+                    $monitorScheme = NumberMonitorScheme::findOne(['id' => $monitorSchemeId, 'bet_mode' => 1]);
+                    $monitorAttempt = NumberMonitorBetAttempt::findOne([
+                        'scheme_id' => $monitorSchemeId,
+                        'qihao' => (string)$qihao,
+                        'bet_task_id' => $task_id,
+                        'status' => NumberMonitorBetAttempt::STATUS_QUEUED,
+                    ]);
+                    if ($monitorScheme && $monitorAttempt) {
+                        $loginFailure = NumberMonitorService::ensureRealBetLogin($monitorScheme, $monitorPlan, $monitorAttempt);
+                        if ($loginFailure !== null) {
+                            $reason = (string)($loginFailure['message'] ?? '盘口未登录，真实注单未发送');
+                            if (!empty($loginFailure['retryable'])) {
+                                $previousPostDesc = Json::decode((string)$betErrorPlansTask->post_desc, true);
+                                $postData = [
+                                    'Status' => 0,
+                                    'task_status' => BetErrorPlansTask::STATUS_WAIT,
+                                    'retryable_login' => 1,
+                                    'login_retry_count' => max(0, (int)($previousPostDesc['login_retry_count'] ?? 0)),
+                                    'qihao' => $qihao,
+                                    'activeQiHao' => $activeQiHao,
+                                    'push_time' => date('Y-m-d H:i:s'),
+                                    'msg' => $reason,
+                                ];
+                                $betErrorPlansTask->status = BetErrorPlansTask::STATUS_WAIT;
+                                $betErrorPlansTask->post_desc = Json::encode($postData);
+                                $betErrorPlansTask->updated_at = time();
+                                $betErrorPlansTask->updated_time = date('Y-m-d H:i:s');
+                                $betErrorPlansTask->save(false);
+                                return $reason;
+                            }
+                            $betErrorPlansTask->status = 3;
+                            $betErrorPlansTask->post_desc = Json::encode([
+                                'Status' => 0,
+                                'qihao' => $qihao,
+                                'activeQiHao' => $activeQiHao,
+                                'account' => $account,
+                                'push_time' => date('Y-m-d H:i:s'),
+                                'msg' => $reason,
+                            ]);
+                            $betErrorPlansTask->save(false);
+                            NumberMonitorService::markBetTaskNotSent($plan_id, (string)$qihao, $task_id, $reason);
+                            return $reason;
+                        }
+                    }
+                }
+
                 $s_time = microtime(true);
                 self::markBetExecutionStarted($betErrorPlansTask);
                 $executionTask = $betErrorPlansTask;
                 Tool_Common::log('/repeatErrorBet/'.__FUNCTION__, 'INFO', '用户计划下注脚本-4', ['task_id'=>$task_id]);
                 $snId = $BetService->repeatErrorBet($task_id);
+                NumberMonitorService::syncBetTaskResult($task_id);
                 $e_time = microtime(true);
                 $logArr = ['uid' => $uid, 'qihao'=>$activeQiHao, 'account'=>$account, 'plan_id'=>$plan_id, 'task_id'=>$task_id, 'tz_system_id' => $tz_system_id, 'snId'=>$snId, 'consume_time'=>($e_time-$s_time).'s'];
                 Tool_Common::log('/repeatErrorBet/'.__FUNCTION__, 'INFO', '用户计划下注脚本-34', $logArr);
@@ -912,6 +965,7 @@ abstract class BetService extends BaseBetService {
                 $model->status = $task_status;
                 $model->post_desc = json_encode($betRst, 320);
                 $flag = $model->save();
+                NumberMonitorService::syncBetTaskResult((int)$model->id);
             }else{
                 $task_status = $betRst['task_status']??BetsBackend::PUSH_STATUS_FAIL;
                 $updateData = [
@@ -2328,20 +2382,33 @@ abstract class BetService extends BaseBetService {
      * @param $qiHao
      * @param $isAuto
      */
-    public static function insertRecord($planId, $qiHao, $isAuto=1)
+    public static function insertRecord($planId, $qiHao, $isAuto=1, ?string $precomputedCodes = null)
     {
         try {
             $t1 = microtime(true);
 
             $plan = UserSysPlans::findOne($planId);
+            $isMonitorBetPlan = (int)$plan->is_number_monitor === 1;
+            if ($isAuto == 1 && $isMonitorBetPlan) {
+                $periodState = NumberMonitorService::betPeriodState((int)$plan->lottery_type, (string)$qiHao);
+                if ($periodState !== 'active') {
+                    return [
+                        'status' => 300,
+                        'monitor_period_state' => $periodState,
+                        'msg' => $periodState === 'expired'
+                            ? '目标期号已开奖，号码监控本期跳过，不补投'
+                            : '目标期号尚未开放，号码监控暂不写入投注任务',
+                    ];
+                }
+            }
             if($isAuto == 1 && (int)$plan->status !== 1){
-                $isMonitorBetPlan = (int)$plan->is_number_monitor === 1
+                $isMonitorBetPlan = $isMonitorBetPlan
                     && NumberMonitorService::canPlaceBetPlan((int)$plan->id, (int)$plan->uid, (string)$qiHao);
                 if(!$isMonitorBetPlan){
                     throw_info('计划未开启...');
                 }
             }
-            if(!DataDealStatus::find()->where(['next_qihao'=>$qiHao, 'status'=>2])->exists()){
+            if(!$isMonitorBetPlan && !DataDealStatus::find()->where(['next_qihao'=>$qiHao, 'status'=>2])->exists()){
                 throw_info('数据未处理完成');
             }
             $where = ['AND', ['=', 'qihao', $qiHao], ['=', 'plan_id', $planId], ['=', 'uid', $plan->uid]];
@@ -2360,7 +2427,10 @@ abstract class BetService extends BaseBetService {
             $TzSystemsUsersData = TzSystemsUsers::find()->where(['status'=>1])->indexBy('uid')->all();
             $TzSystemsUsers = $TzSystemsUsersData[$plan->uid]??[];
             # 4、投注号码 codes
-            $codes = BetService::getCodesByPlan($plan);
+            // Number-monitor betting already generated this exact plan's codes
+            // to calculate the attempt amount. Reuse them to avoid running the
+            // potentially expensive filter pipeline a second time.
+            $codes = $precomputedCodes ?? BetService::getCodesByPlan($plan);
             $t2 = microtime(true);
             $time_consume1 = ($t2-$t1).'s';
             //p(['codes'=>count(explode('@', $codes)), 'time_consume1'=>$time_consume1, 'hz_Arr'=>Json::decode($plan->hz_Arr)]);
@@ -2394,12 +2464,17 @@ abstract class BetService extends BaseBetService {
 
                 $BetService = self::getBetObj($plan->uid, $tz_system_id, $lottery_type);
                 $insertRst = $BetService->postBatchBet($qiHao, $plan, $codes); # 计划任务写入
+                if ($isMonitorBetPlan && is_array($insertRst) && (int)($insertRst['status'] ?? 200) !== 200) {
+                    return $insertRst;
+                }
                 if($TzSystemsUsers->is_local_bet === 0){
-                    $params = ['task_id'=>$insertRst['task_id'], 'user_id'=>$plan->uid, 'business_id'=>$planId, 'qihao'=>$qiHao];
+                    $queueDelayTime = 0;
                     if($lottery_type == \common\helpers\LotteryType::ETH_10M){
-                        $params['queue_delay_time'] = 30;
+                        $queueDelayTime = 30;
                     }
-                    push_queue_fast(UserTaskBetJob::class, $params);
+                    if (!UserTaskBetQueueService::enqueuePlan((int)$plan->uid, (int)$plan->id, (string)$qiHao, (int)$lottery_type, $queueDelayTime)) {
+                        throw new \RuntimeException('用户下注 FIFO 入列失败');
+                    }
                 }
 
                 $t3 = microtime(true);

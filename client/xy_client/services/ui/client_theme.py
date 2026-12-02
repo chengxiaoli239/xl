@@ -1,6 +1,10 @@
 """Shared visual treatment for the Lucky5 desktop client."""
 
+import platform
+
 from PyQt5 import QtCore, QtGui, QtWidgets
+
+from xy_client.services.ui.window_geometry import fit_main_window_size, ui_font_family
 
 
 STYLESHEET = """
@@ -98,14 +102,20 @@ QTabBar::tab:hover { color: #294a79; }
 
 def apply_dialog_theme(dialog):
     dialog.setStyleSheet(STYLESHEET)
-    dialog.setFont(QtGui.QFont("PingFang SC", 10))
+    dialog.setFont(QtGui.QFont(ui_font_family(platform.system()), 10))
 
 
 def apply_main_window_theme(window):
     window.setStyleSheet(STYLESHEET)
-    window.setFont(QtGui.QFont("PingFang SC", 10))
-    window.resize(1360, 860)
-    window.setMinimumSize(1024, 700)
+    window.setFont(QtGui.QFont(ui_font_family(platform.system()), 10))
+    screen = window.screen() or QtWidgets.QApplication.primaryScreen()
+    if screen:
+        available = screen.availableGeometry()
+        geometry = fit_main_window_size(available.width(), available.height())
+    else:
+        geometry = fit_main_window_size(1360, 932)
+    window.setMinimumSize(geometry["minimum_width"], geometry["minimum_height"])
+    window.resize(geometry["width"], geometry["height"])
 
     layout = window.verticalLayout_6
     layout.setContentsMargins(18, 16, 18, 18)

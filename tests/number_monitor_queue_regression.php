@@ -7,25 +7,62 @@ require dirname(__DIR__) . '/common/config/bootstrap.php';
 
 $common = require dirname(__DIR__) . '/common/config/main.php';
 $consoleConfig = file_get_contents(dirname(__DIR__) . '/console/config/main.php');
-if (strpos($consoleConfig, "'bootstrap' => ['log', 'queue', 'queue_monitor']") === false) {
-    throw new RuntimeException('monitor queue is not bootstrapped for console workers');
+if (strpos($consoleConfig, "'queue_monitor', 'queue_batch_export'") === false) {
+    throw new RuntimeException('monitor and isolated batch export queues are not bootstrapped for console workers');
 }
-if (in_array('queue_monitor', $common['bootstrap'], true)) {
-    throw new RuntimeException('monitor queue should not bootstrap for web requests');
+if (in_array('queue_monitor', $common['bootstrap'], true) || in_array('queue_batch_export', $common['bootstrap'], true)) {
+    throw new RuntimeException('background queues should not bootstrap for web requests');
+}
+if (($common['components']['queue_batch_export']['channel'] ?? '') !== 'lottery:queue_batch_export') {
+    throw new RuntimeException('batch export must use an isolated Redis channel');
+}
+if (strpos(file_get_contents(dirname(__DIR__) . '/deploy/supervisor/xl-lottery-batch-export.ini'), 'queue-batch-export/listen') === false) {
+    throw new RuntimeException('isolated batch export worker config is missing');
+}
+$monitorSupervisor = file_get_contents(dirname(__DIR__) . '/deploy/supervisor/xl-lottery-monitor.ini');
+if (!preg_match('/\[program:xl_queue_monitor\][^\[]*numprocs=2/s', $monitorSupervisor)
+    || strpos($monitorSupervisor, '备注：号码监控专用队列') === false
+    || strpos($monitorSupervisor, '备注：号码监控调度器') === false) {
+    throw new RuntimeException('monitor consumers or Supervisor purpose comments are missing');
+}
+$supervisorReadme = file_get_contents(dirname(__DIR__) . '/deploy/supervisor/README.md');
+foreach (['xl_queue_fast', 'xl_queue_open', 'xl_queue_monitor', 'xl_queue_monitor_scheduler', 'xl_queue_batch_export'] as $program) {
+    if (strpos($supervisorReadme, '`' . $program . '`') === false) {
+        throw new RuntimeException('Supervisor purpose guide is missing ' . $program);
+    }
+}
+$placementJob = file_get_contents(dirname(__DIR__) . '/common/service/jobs/number_monitor/PlaceNumberMonitorBetJob.php');
+$monitorService = file_get_contents(dirname(__DIR__) . '/backend/service/NumberMonitorService.php');
+if (strpos($placementJob, "busy_reason'] ?? '') === 'period_budget_lock'") === false
+    || strpos($placementJob, "'budget_retry'] ?? 0") === false
+    || strpos($placementJob, "'-budget-retry-'") === false
+    || strpos($monitorService, 'const PLACE_BET_QUEUE_LOCK_SECONDS = 125;') === false
+    || strpos($monitorService, 'const PLACE_BET_LOCK_SECONDS = 120;') === false) {
+    throw new RuntimeException('monitor bet lock contention must use bounded budget retries and scheduler recovery');
+}
+$busyBranchOffset = strpos($placementJob, "if ((\$result['status'] ?? '') === 'busy')");
+$schemeLockBranch = $busyBranchOffset === false ? '' : substr($placementJob, $busyBranchOffset);
+if (strpos($schemeLockBranch, '稍后由调度器再次检查') === false
+    || strpos($schemeLockBranch, 'mt_rand(') !== false) {
+    throw new RuntimeException('same-scheme lock conflicts must not create an unbounded fast-retry loop');
 }
 
 $app = new yii\console\Application([
     'id' => 'number-monitor-queue-test',
     'basePath' => dirname(__DIR__) . '/console',
     'runtimePath' => sys_get_temp_dir(),
-    'bootstrap' => ['queue_monitor'],
+    'bootstrap' => ['queue_monitor', 'queue_batch_export'],
     'components' => [
         'redis' => $common['components']['redis'],
         'queue_monitor' => $common['components']['queue_monitor'],
+        'queue_batch_export' => $common['components']['queue_batch_export'],
     ],
 ]);
 if (!isset($app->controllerMap['queue-monitor'])) {
     throw new RuntimeException('queue-monitor/listen command is unavailable');
+}
+if (!isset($app->controllerMap['queue-batch-export'])) {
+    throw new RuntimeException('queue-batch-export/listen command is unavailable');
 }
 
 echo "number_monitor_queue_regression: OK\n";

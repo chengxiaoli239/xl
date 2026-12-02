@@ -466,7 +466,7 @@ def syncUserInfoTimer(inc, mainWindow):
         # 代理信息
         try:
             print(f"🔍 开始查询代理信息...")
-            print(f"   - access_token: {mainWindow.access_token}")
+            print(f"   - access_token: {'已设置' if mainWindow.access_token else '未设置'}")
             print(f"   - lottery_type: {lottery_type}")
             
             # 检查access_token是否有效
@@ -474,7 +474,7 @@ def syncUserInfoTimer(inc, mainWindow):
                 print("⚠️ access_token为空，跳过代理信息查询")
             else:
                 AgentInfo = users.selectUsers({'key': 'access_token', 'value': mainWindow.access_token})
-                print(f"📊 代理信息查询结果: {AgentInfo}")
+                print(f"📊 代理信息查询结果: {'已找到' if AgentInfo else '未找到'}")
                 
                 if lottery_type == 8 and AgentInfo:
                     print("✅ 找到代理信息，开始设置界面...")

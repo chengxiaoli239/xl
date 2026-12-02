@@ -21,6 +21,11 @@ use yii\helpers\ArrayHelper;
 class BetErrorPlansTaskService extends BaseService
 {
 
+    public static function canRecordMonitorTaskWithoutBetUrl($plan): bool
+    {
+        return $plan !== null && (int)$plan->is_number_monitor === 1;
+    }
+
     public static function recordPlanTask($uid='',$account='', $plan_id='', $qihao='', $bet_sort_key=0, $bet_codes='', $tz_type = '', $bet_url='', $bet_headers=[], $post_datas='', $single = 0.1, $bet_moneys='', $playway = 3, $tz_system_id='', $error_rst = [], $lottery_type=DEFAULT_LOTTERY_TYPE, $status=0){
         $where = ['uid'=>$uid, 'lottery_type'=>$lottery_type, 'qihao'=>$qihao, 'plan_id'=>$plan_id, 'bet_sort_key'=>$bet_sort_key];
         if($r = BetErrorPlansTask::findOne($where)){
@@ -33,9 +38,14 @@ class BetErrorPlansTaskService extends BaseService
         $plan = UserSysPlans::findOne($plan_id);
 
         if(is_array($bet_url) || empty($bet_url)){
-            $msg = '下注URL无效:'.$uid.'_'.$tz_system_id.'_'.$plan_id.'_'.$qihao;
-            Tool_Common::log('/bet_errors/recordPlanTask', 'ERR', $msg, ['bet_url'=>$bet_url]);
-            throw_info($msg);
+            if (self::canRecordMonitorTaskWithoutBetUrl($plan)) {
+                // Keep the task and game record so a repaired account can use the normal executor.
+                $bet_url = '';
+            } else {
+                $msg = '下注URL无效:'.$uid.'_'.$tz_system_id.'_'.$plan_id.'_'.$qihao;
+                Tool_Common::log('/bet_errors/recordPlanTask', 'ERR', $msg, ['bet_url'=>$bet_url]);
+                throw_info($msg);
+            }
         }
 
         $userWhere = ['uid'=>$uid];

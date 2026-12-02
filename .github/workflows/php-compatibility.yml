@@ -1,0 +1,72 @@
+name: PHP compatibility
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/php-compatibility.yml'
+      - 'backend/**'
+      - 'common/**'
+      - 'console/**'
+      - 'tests/**'
+      - 'composer.json'
+      - 'composer.lock'
+  pull_request:
+    branches: [master]
+    paths:
+      - '.github/workflows/php-compatibility.yml'
+      - 'backend/**'
+      - 'common/**'
+      - 'console/**'
+      - 'tests/**'
+      - 'composer.json'
+      - 'composer.lock'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version: ['7.4', '8.4']
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: monitor-test
+          MYSQL_DATABASE: monitor_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pmonitor-test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-version }}
+          extensions: curl, gd, intl, mbstring, pdo_mysql, pdo_sqlite, zip
+          coverage: none
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Lint PHP sources
+        run: |
+          while IFS= read -r file; do
+            php -l "$file" >/dev/null || exit 1
+          done < <(git ls-files --cached --others --exclude-standard '*.php')
+      - name: Run PHP regression suite
+        env:
+          NUMBER_MONITOR_TEST_DSN: mysql:host=127.0.0.1;port=3306;dbname=monitor_test
+          NUMBER_MONITOR_TEST_USER: root
+          NUMBER_MONITOR_TEST_PASSWORD: monitor-test
+        run: |
+          for test in tests/*_regression.php; do
+            php "$test"
+          done

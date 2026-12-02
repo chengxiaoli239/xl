@@ -10,6 +10,8 @@ class NumberMonitorBetAttempt extends \yii\db\ActiveRecord
     const STATUS_SKIPPED_CAP = 3;
     const STATUS_FAILED = 4;
     const STATUS_SETTLED = 5;
+    const STATUS_EXECUTED = 6;
+    const STATUS_UNKNOWN = 7;
 
     public static function tableName()
     {

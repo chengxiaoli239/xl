@@ -1789,7 +1789,7 @@ def loginA(account='', pwd='', mainWindow=None):
                  'access_token': access_token}
     mainWindow.browser_cookies = cookies
     mainWindow.driver = driver
-    print('browser_cookies', mainWindow.browser_cookies)
+    print(f"browser_cookies状态: {'已设置' if mainWindow.browser_cookies else '未设置'}")
 
     cookies_str = ''
     for cookie in cookies:
@@ -1803,7 +1803,7 @@ def loginA(account='', pwd='', mainWindow=None):
     time.sleep(3)
 
     if ENABLE_DETAILED_LOGS:
-        print(cookies)
+        print(f"cookies状态: {'已设置' if cookies else '未设置'}")
         print(post_data)
     rstData = rst.json()
 
@@ -2228,7 +2228,7 @@ def loginAgent(account='', pwd='', ssc_domain='', mainWindow=None):
     agent_cookies = getAgentCookieStr(browser, mainWindow)
     mainWindow.agent_cookies = agent_cookies
     if ENABLE_DETAILED_LOGS:
-        print('agent_cookies：', agent_cookies)
+        print(f"agent_cookies状态: {'已设置' if agent_cookies else '未设置'}")
 
     # 浏览器对象
     mainWindow.agent_browser = browser

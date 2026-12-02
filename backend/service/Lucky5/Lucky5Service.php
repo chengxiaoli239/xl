@@ -2175,7 +2175,7 @@ class Lucky5Service { # 重庆7时彩登陆体系
                 $m->set($mkey, 1, 300);
                 $status = 4; # 远程盘口请求异常，已重试3次
                 Tool_Common::log('/repeatErrorBet/'.__FUNCTION__.'_err', 'ERR', '幸运-下注节点-40', ['task_id'=>$id, 'plan_id'=>$plan_id, 'account'=>$account, 'tmpRst'=>$tmpRst]);
-            }elseif($tmpStatus == 0 && in_array($tmpCode, [302, 303, 304, 305, 306, 307, 310, 313], true)){
+            }elseif($tmpStatus == 0 && in_array($tmpCode, [302, 303, 304, 305, 306, 307, 310, 313, 316], true)){
                 $status = 4; # 明确业务失败，不自动重推
                 $tmpRst['status'] = $status;
                 Tool_Common::log('/repeatErrorBet/'.__FUNCTION__.'_err', 'ERR', '幸运-下注节点-业务失败', ['task_id'=>$id, 'plan_id'=>$plan_id, 'account'=>$account, 'tmpRst'=>$tmpRst]);
@@ -2620,6 +2620,11 @@ class Lucky5Service { # 重庆7时彩登陆体系
         return $normalized;
     }
 
+    public static function isBetRedirectHttpStatus(int $httpStatus): bool
+    {
+        return in_array($httpStatus, [301, 302, 307, 308], true);
+    }
+
     /**
      * @desc 获取每次下注号码量
      * @return int|string
@@ -2738,14 +2743,34 @@ class Lucky5Service { # 重庆7时彩登陆体系
 
         $data = ['status'=>200, 'msg'=>$qihao.'操作成功!', 'time'=>date('Y-m-d H:i:s')];
 
+        $isNumberMonitorServerTask = $is_task && (int)$plan->is_number_monitor === 1;
         $url = self::getTzSiteInfo(self::$tz_system_id, 'MULBET_URL');//.'?'.http_build_query($post_data);
         if(empty($url) || is_array($url)){
-            return ['status'=>300, 'msg'=>'下注URL无效:uid='.$plan->uid.',tz_system_id='.self::$tz_system_id];
+            if (!$isNumberMonitorServerTask) {
+                return ['status'=>300, 'msg'=>'下注URL无效:uid='.$plan->uid.',tz_system_id='.self::$tz_system_id];
+            }
+            // The monitor task and game record must survive a broken bookmaker URL. The
+            // regular local/cloud executor will record the delivery failure after creation.
+            $url = '';
         }
         $way = self::getWayForPlan($tz_type, $playway);
         $snInfo_sn = '';
         $snInfo_snid = '';
         $rst = [];
+        if ($isNumberMonitorServerTask) {
+            $periodState = \backend\service\NumberMonitorService::betPeriodState((int)$lottery_type, (string)$qihao);
+            if ($periodState !== 'active') {
+                return [
+                    'status' => 300,
+                    'monitor_period_state' => $periodState,
+                    'msg' => $periodState === 'expired'
+                        ? '目标期号已开奖，号码监控本期跳过，不补投'
+                        : '目标期号尚未开放，号码监控暂不写入投注任务',
+                ];
+            }
+        }
+        $monitorTaskTransaction = $isNumberMonitorServerTask ? \Yii::$app->db->beginTransaction() : null;
+        try {
         if($hasRepeatCodes && count($codesArrs) > 1){
             BetService::markRepeatSubmitSplitGroup($plan->uid, $lottery_type, $qihao, $plan_id, count($codesArrs));
         }
@@ -2756,6 +2781,9 @@ class Lucky5Service { # 重庆7时彩登陆体系
                 // The platform TXT upload expects one four-digit token per bet.
                 $txtCodes = self::normalizePlatformTxtCodes($tmpcodesArr, (int)$playway);
                 if(count($txtCodes) !== count($tmpcodesArr)){
+                    if ($monitorTaskTransaction) {
+                        throw new \RuntimeException('盘口 TXT 导入号码与二/三/四定玩法不符');
+                    }
                     return ['status'=>300, 'msg'=>'盘口 TXT 导入号码与二/三/四定玩法不符'];
                 }
                 $url = self::PLATFORM_TXT_IMPORT_URL;
@@ -2813,9 +2841,15 @@ class Lucky5Service { # 重庆7时彩登陆体系
             $_t = round(microtime(true) * 1000);
             $TzSystemsUsers = TzSystemsUsers::findOne(['uid'=>$plan->uid, 'tz_system_id'=>self::$tz_system_id]);
             if(!$TzSystemsUsers){
+                if ($monitorTaskTransaction) {
+                    throw new \RuntimeException('找不到盘口账号配置:uid='.$plan->uid.',tz_system_id='.self::$tz_system_id);
+                }
                 return ['status'=>300, 'msg'=>'找不到盘口账号配置:uid='.$plan->uid.',tz_system_id='.self::$tz_system_id];
             }
             if($usePlatformTxt && (int)$TzSystemsUsers->is_local_bet !== TzSystemsUsers::BET_TYPE_LOCAL_API){
+                if ($monitorTaskTransaction) {
+                    throw new \RuntimeException('盘口 TXT 导入仅支持本地客户端下注');
+                }
                 return ['status'=>300, 'msg'=>'盘口 TXT 导入仅支持本地客户端下注'];
             }
             $need_money = count($tmpcodesArr) * $single;
@@ -2861,6 +2895,10 @@ class Lucky5Service { # 重庆7时彩登陆体系
                 # is_task:1 默认为任务表下载
                 Tool_Common::log('afterPostBetCurl', 'INFO', '下注之后', ['account'=>$plan->account, 'uid'=>$plan->uid, 'plan_id'=>$plan->id, 'single'=>$single, 'left_money'=>$left_money, 'need_money'=>$need_money, 'lottery_type'=>$lottery_type, 'qihao'=>$qihao, 'tmpcodesArr'=>count($tmpcodesArr)]);
                 $taskId = BetErrorPlansTaskService::recordPlanTask($plan->uid, $plan->account, $plan_id, $qihao, $key, $tmpcodesArr, $tz_type, $url, $headers, json_encode($post_data,320), $single, count($tmpcodesArr)*$single, $playway,self::$tz_system_id, [], $lottery_type);
+                if ($monitorTaskTransaction && (!is_numeric($taskId) || (int)$taskId <= 0)) {
+                    $message = is_array($taskId) ? (string)($taskId['msg'] ?? '未知错误') : '任务记录未生成';
+                    throw new \RuntimeException('号码监控异常任务写入失败：' . $message);
+                }
                 if($hasRepeatCodes && count($codesArrs) > 1 && is_numeric($taskId)){
                     $delaySeconds = BetService::getRepeatSubmitDelaySeconds() * ($key + 1);
                     BetService::delayBetTaskPush($taskId, $delaySeconds);
@@ -2909,6 +2947,22 @@ class Lucky5Service { # 重庆7时彩登陆体系
             'betting_money'=> round($totalmoney, 2),  // 投注金额
         ];
         $insertRst = BetService::_logRecords($insertData);
+        // BetService::_logRecords returns status/data, while legacy writers may return true.
+        // Require a persisted record id for the array shape so a status-only failure cannot commit.
+        $recordWriteSucceeded = $insertRst === true;
+        if (is_array($insertRst)) {
+            $recordResultData = $insertRst['data'] ?? null;
+            $recordWriteSucceeded = (int)($insertRst['status'] ?? 0) === 200
+                && is_array($recordResultData)
+                && (int)($recordResultData['record_id'] ?? 0) > 0;
+        }
+        if ($monitorTaskTransaction && !$recordWriteSucceeded) {
+            $message = is_array($insertRst) ? (string)($insertRst['msg'] ?? '游戏记录未生成') : '游戏记录未生成';
+            throw new \RuntimeException('号码监控游戏记录写入失败：' . $message);
+        }
+        if ($monitorTaskTransaction) {
+            $monitorTaskTransaction->commit();
+        }
         self::$headers = [];
 
         if(strlen($post_data['bet_number'])>200) $post_data['bet_number'] = substr($post_data['bet_number'], 0, 200).'...';
@@ -2923,6 +2977,26 @@ class Lucky5Service { # 重庆7时彩登陆体系
         Tool_Common::log('/bet/'.__FUNCTION__,'INFO','幸运五批量插入记录-真实投注1', $logArr);
 
         return $data;
+        } catch (\Throwable $exception) {
+            if ($monitorTaskTransaction && $monitorTaskTransaction->isActive) {
+                $monitorTaskTransaction->rollBack();
+            }
+            if ($isNumberMonitorServerTask) {
+                $periodState = \backend\service\NumberMonitorService::betPeriodState((int)$lottery_type, (string)$qihao);
+                if ($periodState !== 'active') {
+                    return [
+                        'status' => 300,
+                        'monitor_period_state' => $periodState,
+                        'msg' => $periodState === 'expired'
+                            ? '目标期号已开奖，号码监控本期跳过，不补投'
+                            : '目标期号尚未开放，号码监控暂不写入投注任务',
+                    ];
+                }
+                \Yii::error('号码监控任务/游戏记录事务回滚：' . $exception->getMessage(), 'number-monitor-bet-write');
+                return ['status' => 300, 'msg' => '号码监控任务与游戏记录未写入：' . $exception->getMessage()];
+            }
+            throw $exception;
+        }
     }
 
     /**
@@ -3131,6 +3205,7 @@ class Lucky5Service { # 重庆7时彩登陆体系
         $start_time = microtime(true);
         $data = curl_exec($ch);
         $end_time = microtime(true);
+        $httpStatusCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
         //d($data);
         $errno = curl_errno( $ch );
         $curl_error = curl_error($ch);
@@ -3142,6 +3217,17 @@ class Lucky5Service { # 重庆7时彩登陆体系
         }
 
         //if(strpos($url, 'ajax')){ p(['url'=>$url, 'header'=>$headers,'post_data'=>$post_data,'rstData'=>$data,'errno'=>$errno]); }
+        if(self::isBetRedirectHttpStatus($httpStatusCode)){
+            curl_close($ch);
+            return [
+                'Status'=>0,
+                'code'=>316,
+                'http_status'=>$httpStatusCode,
+                'msg'=>'盘口返回HTTP '.$httpStatusCode.'重定向，系统未自动转发注单；请核对盘口域名和下注线路/IP限制',
+                'errno'=>0,
+                'proxy_ip'=>$proxyIp,
+            ];
+        }
         curl_close($ch);
         if($data == 'ok'){
             Tool_Common::log('httpPostError','INFO','httpPost请求-1-9', $logArr);

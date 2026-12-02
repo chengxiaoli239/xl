@@ -80,5 +80,13 @@ return [
             'ttr' => 90,
             'attempts' => 3,
         ],
+        'queue_batch_export' => [
+            'class' => \yii\queue\redis\Queue::class,
+            'redis' => 'redis',
+            'channel' => 'lottery:queue_batch_export',
+            'as log' => \yii\queue\LogBehavior::class,
+            'ttr' => 360,
+            'attempts' => 1,
+        ],
     ]
 ];

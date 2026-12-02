@@ -1485,7 +1485,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                     print(f"❌ 重新创建WebDriver异常: {recreate_error}")
             try:
                 if hasattr(self, 'browser_cookies'):
-                    print(f"🔍 浏览器cookies状态: {self.browser_cookies}")
+                    print(f"🔍 浏览器cookies状态: {'已设置' if self.browser_cookies else '未设置'}")
                 else:
                     print("❌ 未找到browser_cookies属性")
             except Exception as e:
@@ -1567,8 +1567,8 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             from xy_client.services.Lucky5 import Lucky
 
             if self.getRuntimeMode() == 'background':
-                self._tasks_started = True
                 threading.Thread(target=Lucky.betTasksTimer, args=(self, 1), daemon=True).start()
+                self._tasks_started = True
                 print("✅ 后台HTTP下注任务已启动（不使用浏览器或驱动）")
                 return
             
@@ -1637,7 +1637,6 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                             target_hour = 7
                             target_minute = 45
                             print(f"⚠️ [DailyRestart] 读取配置文件异常: {config_e}，使用默认时间: {target_hour:02d}:{target_minute:02d}（早盘重启）")
-                            import traceback
                             traceback.print_exc()
                     
                     # 确保最终有有效的时间值（默认07:45早盘重启）
@@ -1708,7 +1707,6 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                 print(f"   - 定时器将在{first_delay}秒后首次执行（3-5秒标准轮询间隔）")
                 # 额外优化：登录成功后立即触发一次首轮下注（异步），不等待定时器
                 try:
-                    import threading
                     threading.Thread(target=Lucky.betTasksTimer, args=(self, 1), daemon=True).start()
                     print("⚡ 已异步触发首次立即执行的下注任务（不等待定时器）")
                 except Exception as kickoff_e:
@@ -3187,7 +3185,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
             # access_token = self.token_val.text()
             # pwd = self.pwd_val.text()
             if ENABLE_DETAILED_LOGS:
-                print((access_token, ssc_domain, account, pwd))
+                print(f"代理登录参数已读取: token={bool(access_token)}, domain={bool(ssc_domain)}, account={bool(account)}, password={bool(pwd)}")
 
             if self.account_status == 0:
                 QMessageBox.about(self, '登陆结果', '登陆失败，账号过期或者被禁用')  # 弹框
@@ -3441,7 +3439,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
     def clickLoginBtn(self, username='', pwd=''):
         if ENABLE_DETAILED_LOGS:
-            print('登陆：' + str(id), username, pwd)
+            print(f"启动登录: account={bool(username)}, password={bool(pwd)}")
         thread = Thread(target=self.newThreadLogin, args=(username, pwd))
         thread.start()
 
@@ -3579,9 +3577,9 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                     access_token = getattr(self, 'access_token', None)
                     
                     print(f"🔍 [代理登录] 准备保存代理信息到数据库:")
-                    print(f"   - access_token: {access_token[:20] if access_token else 'None'}...")
+                    print(f"   - access_token: {'已设置' if access_token else '未设置'}")
                     print(f"   - agent_domain: {agent_domain}")
-                    print(f"   - agent_account: {agent_account}")
+                    print(f"   - agent_account: {'已设置' if agent_account else '未设置'}")
                     print(f"   - agent_password: {'*' * len(agent_password) if agent_password else 'None'}")
                     
                     # 验证所有必要信息都存在
@@ -4030,7 +4028,7 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
                     key, value = cookie.split('=', 1)
                     cookies_dict[key.strip()] = value.strip()
             if ENABLE_DETAILED_LOGS:
-                print(f"cookies_dict: {cookies_dict}")
+                print(f"cookies_dict状态: {'已设置' if cookies_dict else '未设置'}")
 
             # 构建请求 URL
             base_url = f"{self.agent_domain}/betDetail/GetTotalBetDetail"
@@ -5639,7 +5637,7 @@ def main(existing_app=None):
         print("✅ 主窗口已显示")
         mainWindow.is_test = is_test
         if ENABLE_DETAILED_LOGS:
-            print('access_token:' + mainWindow.access_token, 'is_test', is_test)
+            print('access_token已设置' if mainWindow.access_token else 'access_token未设置', 'is_test', is_test)
 
         if mainWindow.is_need_login == 1:
             mainWindow.start_automation_tasks()

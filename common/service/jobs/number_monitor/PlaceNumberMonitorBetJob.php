@@ -2,9 +2,7 @@
 
 namespace common\service\jobs\number_monitor;
 
-use backend\service\BetService;
 use backend\service\NumberMonitorService;
-use common\helpers\LotteryType;
 use common\service\jobs\CommonJob;
 
 class PlaceNumberMonitorBetJob extends CommonJob
@@ -33,20 +31,36 @@ class PlaceNumberMonitorBetJob extends CommonJob
             return '号码监控投注参数无效';
         }
 
-        $status = BetService::getDataDealStatus(LotteryType::LUCKY_5, $qihao, 'opProfitsPlans_status');
         $retry = (int)($params['data_retry'] ?? 0);
-        if ((int)$status !== 2) {
+        $periodState = NumberMonitorService::betPeriodState(8, $qihao);
+        if ($periodState === 'expired') {
+            NumberMonitorService::skipBetPeriod(
+                $schemeId,
+                $qihao,
+                (int)($params['step'] ?? 0),
+                (int)($params['is_test'] ?? 1),
+                '目标期号已开奖，按 5 分钟期规则跳过，不补投'
+            );
+            return '目标期号已过期，本期不补投';
+        }
+        if ($periodState !== 'active') {
             if ($retry < self::MAX_DATA_RETRIES) {
                 $params['data_retry'] = $retry + 1;
                 $params['queue_delay_time'] = self::DATA_RETRY_SECONDS;
-                $params['business_id'] = 'number-monitor-bet-' . $schemeId . '-' . $qihao . '-wait-' . ($retry + 1);
+                $params['business_id'] = 'number-monitor-bet-' . $schemeId . '-' . $qihao . '-period-' . ($retry + 1);
                 if (!push_queue_monitor(self::class, $params)) {
-                    throw new \RuntimeException('号码监控投注等待数据完成时再次入列失败');
+                    throw new \RuntimeException('号码监控投注等待开放期再次入列失败');
                 }
-                return '投注数据未处理完成，延后检查';
+                return '目标期号尚未开放，延后确认';
             }
-            NumberMonitorService::pauseBetPlan($schemeId, $qihao, '投注数据处理超时，本次投注已暂停');
-            return '投注数据处理超时';
+            NumberMonitorService::skipBetPeriod(
+                $schemeId,
+                $qihao,
+                (int)($params['step'] ?? 0),
+                (int)($params['is_test'] ?? 1),
+                '未能在开放窗口确认目标期号，按 5 分钟期规则跳过，不补投'
+            );
+            return '未确认目标期号开放状态，本期跳过';
         }
 
         $result = NumberMonitorService::placeBet(
@@ -57,10 +71,48 @@ class PlaceNumberMonitorBetJob extends CommonJob
             (int)($params['is_test'] ?? 1)
         );
         if (($result['status'] ?? '') === 'busy') {
-            $params['queue_delay_time'] = 2;
-            $params['business_id'] = 'number-monitor-bet-' . $schemeId . '-' . $qihao . '-budget-retry-' . mt_rand(1000, 9999);
-            if (!push_queue_monitor(self::class, $params)) {
-                throw new \RuntimeException('号码监控投注预算排队失败');
+            if (($result['busy_reason'] ?? '') === 'period_budget_lock') {
+                $budgetRetry = (int)($params['budget_retry'] ?? 0);
+                if ($budgetRetry < 3) {
+                    $params['budget_retry'] = $budgetRetry + 1;
+                    $params['queue_delay_time'] = 1;
+                    $params['business_id'] = 'number-monitor-bet-' . $schemeId . '-' . $qihao . '-budget-retry-' . ($budgetRetry + 1);
+                    if (!push_queue_monitor(self::class, $params)) {
+                        throw new \RuntimeException('号码监控投注预算锁重试入列失败');
+                    }
+                    return '投注预算锁短暂占用，延后快速重试';
+                }
+            }
+            // The scheduler retries waiting attempts after its enqueue lock expires.
+            // Re-enqueuing every two seconds while the 120-second placement lock is
+            // held only churns the shared queue and competes with monitor updates.
+            return '同方案投注锁仍在处理，稍后由调度器再次检查';
+        }
+        if (($result['status'] ?? '') === 'expired') {
+            NumberMonitorService::skipBetPeriod(
+                $schemeId,
+                $qihao,
+                (int)($params['step'] ?? 0),
+                (int)($params['is_test'] ?? 1),
+                '目标期号已开奖，按 5 分钟期规则跳过，不补投'
+            );
+        } elseif (($result['status'] ?? '') === 'not_open') {
+            $retry = (int)($params['data_retry'] ?? 0);
+            if ($retry < self::MAX_DATA_RETRIES) {
+                $params['data_retry'] = $retry + 1;
+                $params['queue_delay_time'] = self::DATA_RETRY_SECONDS;
+                $params['business_id'] = 'number-monitor-bet-' . $schemeId . '-' . $qihao . '-confirm-' . ($retry + 1);
+                if (!push_queue_monitor(self::class, $params)) {
+                    throw new \RuntimeException('号码监控投注开放期确认再次入列失败');
+                }
+            } else {
+                NumberMonitorService::skipBetPeriod(
+                    $schemeId,
+                    $qihao,
+                    (int)($params['step'] ?? 0),
+                    (int)($params['is_test'] ?? 1),
+                    '开放期确认期间目标期号已变化，按 5 分钟期规则跳过，不补投'
+                );
             }
         }
         return $result['status'] ?? 'unknown';

@@ -43,10 +43,26 @@ $db->createCommand('CREATE TABLE lt_number_monitor_files (id INTEGER PRIMARY KEY
     lottery_type INTEGER NOT NULL DEFAULT 8, status INTEGER NOT NULL DEFAULT 1,
     scheme_count INTEGER NOT NULL DEFAULT 2)')->execute();
 $db->createCommand('CREATE TABLE lt_number_monitor_schemes (id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL,
+    uid INTEGER NOT NULL DEFAULT 0,
     title TEXT NOT NULL, lottery_type INTEGER NOT NULL, pattern_count INTEGER NOT NULL DEFAULT 1,
     started_draw_id INTEGER NOT NULL, last_draw_id INTEGER NOT NULL)')->execute();
 $db->createCommand('CREATE TABLE lt_number_monitor_patterns (id INTEGER PRIMARY KEY, scheme_id INTEGER NOT NULL,
     pattern TEXT NOT NULL, occurrence_count INTEGER NOT NULL DEFAULT 1)')->execute();
+$db->createCommand('CREATE TABLE lt_number_monitor_user_settings (uid INTEGER PRIMARY KEY,
+    real_period_cap INTEGER NOT NULL DEFAULT 100000, max_scheme_count INTEGER NOT NULL DEFAULT 200,
+    updated_at INTEGER NOT NULL DEFAULT 0)')->execute();
+$db->createCommand("CREATE TABLE lt_number_monitor_account_metrics (
+    uid INTEGER NOT NULL, lottery_type INTEGER NOT NULL, monitor_qihao TEXT, monitor_scheme_count INTEGER NOT NULL DEFAULT 0,
+    monitor_hit_count INTEGER NOT NULL DEFAULT 0, monitor_compute_ms INTEGER NOT NULL DEFAULT 0,
+    monitor_total_ms INTEGER NOT NULL DEFAULT 0, monitor_queue_class TEXT NOT NULL DEFAULT '',
+    monitor_queue_name TEXT NOT NULL DEFAULT '', monitor_processed_at INTEGER,
+    bet_qihao TEXT, bet_scheme_count INTEGER NOT NULL DEFAULT 0, bet_processing_ms INTEGER NOT NULL DEFAULT 0,
+    bet_total_ms INTEGER NOT NULL DEFAULT 0, bet_queue_class TEXT NOT NULL DEFAULT '',
+    bet_queue_name TEXT NOT NULL DEFAULT '', bet_processed_at INTEGER,
+    server_bet_qihao TEXT, server_bet_duration_ms INTEGER NOT NULL DEFAULT 0,
+    server_bet_job_class TEXT NOT NULL DEFAULT '', server_bet_queue_name TEXT NOT NULL DEFAULT '',
+    server_bet_processed_at INTEGER, updated_at INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (uid, lottery_type))")->execute();
 $db->createCommand('CREATE TABLE lt_ssc_kj_data (id INTEGER PRIMARY KEY, lottery_type INTEGER NOT NULL,
     qihao TEXT NOT NULL, code_4n_str TEXT NOT NULL, created_at INTEGER NOT NULL DEFAULT 0)')->execute();
 $db->createCommand('CREATE TABLE lt_system_config (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
@@ -61,15 +77,15 @@ $db->createCommand()->insert('{{%number_monitor_files}}', [
     'id' => 2, 'uid' => 456, 'scheme_count' => 1, 'status' => 0,
 ])->execute();
 $db->createCommand()->insert('{{%number_monitor_schemes}}', [
-    'id' => 10, 'file_id' => 1, 'title' => '方案 1', 'lottery_type' => 8,
+    'id' => 10, 'file_id' => 1, 'uid' => 123, 'title' => '方案 1', 'lottery_type' => 8,
     'started_draw_id' => 1, 'last_draw_id' => 54,
 ])->execute();
 $db->createCommand()->insert('{{%number_monitor_schemes}}', [
-    'id' => 11, 'file_id' => 1, 'title' => '等待方案', 'lottery_type' => 8,
+    'id' => 11, 'file_id' => 1, 'uid' => 123, 'title' => '等待方案', 'lottery_type' => 8,
     'started_draw_id' => 54, 'last_draw_id' => 54,
 ])->execute();
 $db->createCommand()->insert('{{%number_monitor_schemes}}', [
-    'id' => 12, 'file_id' => 2, 'title' => '另一账号', 'lottery_type' => 8,
+    'id' => 12, 'file_id' => 2, 'uid' => 456, 'title' => '另一账号', 'lottery_type' => 8,
     'started_draw_id' => 1, 'last_draw_id' => 54,
 ])->execute();
 $db->createCommand()->batchInsert('{{%number_monitor_patterns}}', ['id', 'scheme_id', 'pattern'], [
@@ -85,6 +101,19 @@ for ($id = 2; $id <= 55; $id++) {
 }
 $db->createCommand()->batchInsert('{{%ssc_kj_data}}',
     ['id', 'lottery_type', 'qihao', 'code_4n_str', 'created_at'], $drawRows)->execute();
+$db->createCommand()->insert('{{%number_monitor_account_metrics}}', [
+    'uid' => 123,
+    'lottery_type' => 8,
+    'monitor_qihao' => '1054',
+    'monitor_scheme_count' => 2,
+    'monitor_hit_count' => 1,
+    'monitor_compute_ms' => 17,
+    'monitor_total_ms' => 42,
+    'monitor_queue_class' => \common\service\jobs\number_monitor\ProcessNumberMonitorDrawJob::class,
+    'monitor_queue_name' => 'queue_monitor',
+    'monitor_processed_at' => $now,
+    'updated_at' => $now,
+])->execute();
 
 $page = NumberMonitorService::schemeHistory(123, 10);
 checkHistory(NumberMonitorService::historyRetentionDays() === 90 && $page['retention_days'] === 90,
@@ -129,9 +158,36 @@ $owners = NumberMonitorService::monitorOwners(8);
 checkHistory(count($owners) === 2 && (int)$owners[0]['uid'] === 123
     && $owners[0]['username'] === 'owner-a'
     && (int)$owners[0]['scheme_count'] === 2
+    && (int)$owners[0]['account_scheme_limit'] === 200
+    && (int)$owners[0]['monitor_compute_ms'] === 17
+    && (int)$owners[0]['monitor_total_ms'] === 42
+    && $owners[0]['monitor_queue_name'] === 'queue_monitor'
+    && $owners[0]['monitor_queue_class'] === \common\service\jobs\number_monitor\ProcessNumberMonitorDrawJob::class
     && (int)$owners[1]['uid'] === 456
-    && (int)$owners[1]['active_file_count'] === 0,
+    && (int)$owners[1]['active_file_count'] === 0
+    && (int)$owners[1]['account_scheme_limit'] === 200,
     'admin owner summary omitted accounts or changed counts');
+$capacities = NumberMonitorService::schemeCapacityForUsers([123, 456, 789]);
+checkHistory($capacities[123] === ['scheme_count' => 2, 'scheme_limit' => 200]
+    && $capacities[456] === ['scheme_count' => 1, 'scheme_limit' => 200]
+    && $capacities[789] === ['scheme_count' => 0, 'scheme_limit' => 200],
+    'account capacity must default to 200 and count schemes across inactive files');
+$db->createCommand()->insert('{{%number_monitor_user_settings}}', [
+    'uid' => 123, 'real_period_cap' => 75000, 'max_scheme_count' => 200, 'updated_at' => $now,
+])->execute();
+checkHistory(NumberMonitorService::setAccountSchemeLimit(123, 800) === 800
+    && NumberMonitorService::schemeLimitForUser(123) === 800
+    && (int)(new yii\db\Query())->select('real_period_cap')->from('{{%number_monitor_user_settings}}')
+        ->where(['uid' => 123])->scalar() === 75000,
+    'VIP quota update must persist 800 without changing the existing betting cap');
+$ownersAfterQuotaUpdate = NumberMonitorService::monitorOwners(8);
+checkHistory((int)$ownersAfterQuotaUpdate[0]['account_scheme_limit'] === 800,
+    'admin monitor summary must show the updated VIP quota');
+try {
+    NumberMonitorService::setAccountSchemeLimit(123, 801);
+    throw new RuntimeException('scheme quota above 800 was accepted');
+} catch (InvalidArgumentException $expected) {
+}
 try {
     NumberMonitorService::schemeHistory(123, 12);
     throw new RuntimeException('another account history was visible without owner scoping');

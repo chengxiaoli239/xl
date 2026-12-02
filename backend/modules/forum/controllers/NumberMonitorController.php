@@ -8,14 +8,13 @@ use backend\service\NumberMonitorService;
 use common\service\numberMonitor\NumberMonitorBetConfig;
 use common\models\AdminModel;
 use common\service\lottery\CommonLotteryService;
-use common\service\numberMonitor\NumberSchemeParser;
+use common\service\numberMonitor\NumberMonitorBatchExportService;
 use izyue\admin\models\Log as AdminRequestLog;
 use Yii;
 use yii\helpers\StringHelper;
 use yii\filters\VerbFilter;
 use yii\web\ForbiddenHttpException;
 use yii\web\Response;
-use yii\web\UploadedFile;
 
 class NumberMonitorController extends BaseController
 {
@@ -41,7 +40,7 @@ class NumberMonitorController extends BaseController
 
     public function allowAction()
     {
-        return ['index', 'data', 'scheme', 'history', 'save-history-retention', 'preview', 'create', 'create-folder-scheme', 'toggle', 'clear', 'delete-scheme'];
+        return ['index', 'data', 'scheme', 'history', 'bet-settings', 'save-history-retention', 'preview', 'create', 'create-folder-scheme', 'update-bet-settings', 'toggle', 'clear', 'delete-scheme', 'batch-export', 'batch-preview', 'batch-status', 'batch-jobs', 'batch-download'];
     }
 
     public function behaviors()
@@ -53,13 +52,19 @@ class NumberMonitorController extends BaseController
                     'data' => ['GET'],
                     'scheme' => ['GET'],
                     'history' => ['GET'],
+                    'bet-settings' => ['GET'],
                     'save-history-retention' => ['POST'],
                     'preview' => ['POST'],
                     'create' => ['POST'],
                     'create-folder-scheme' => ['POST'],
+                    'update-bet-settings' => ['POST'],
                     'toggle' => ['POST'],
                     'clear' => ['POST'],
                     'delete-scheme' => ['POST'],
+                    'batch-preview' => ['POST'],
+                    'batch-status' => ['GET'],
+                    'batch-jobs' => ['GET'],
+                    'batch-download' => ['GET'],
                 ],
             ],
         ];
@@ -98,6 +103,113 @@ class NumberMonitorController extends BaseController
             'ownerUid' => $ownerUid,
             'ownUid' => (int)$this->_user_id,
             'csrfToken' => Yii::$app->request->csrfToken,
+        ]);
+    }
+
+    public function actionBatchExport($embedded = 0)
+    {
+        if (!$this->isSuperAdmin()) {
+            throw new ForbiddenHttpException('仅超级管理员可使用批量号码过滤与导出');
+        }
+        $embedded = (string)$embedded === '1';
+        if ($embedded) {
+            $this->layout = false;
+        }
+        return $this->render('batch-export', [
+            'csrfToken' => Yii::$app->request->csrfToken,
+            'previewUrl' => \yii\helpers\Url::to(['/forum/number-monitor/batch-preview']),
+            'statusUrl' => \yii\helpers\Url::to(['/forum/number-monitor/batch-status']),
+            'jobsUrl' => \yii\helpers\Url::to(['/forum/number-monitor/batch-jobs']),
+            'downloadUrl' => \yii\helpers\Url::to(['/forum/number-monitor/batch-download']),
+            'initialJobs' => NumberMonitorBatchExportService::listJobs((int)$this->_user_id),
+            'embedded' => $embedded,
+        ]);
+    }
+
+    public function actionBatchPreview()
+    {
+        if (!$this->isSuperAdmin()) {
+            throw new ForbiddenHttpException('仅超级管理员可使用批量号码过滤与导出');
+        }
+        try {
+            $manifest = json_decode((string)Yii::$app->request->post('manifest', ''), true);
+            $filterInput = json_decode((string)Yii::$app->request->post('filters', '{}'), true);
+            $reverseInput = Yii::$app->request->post('reverse', '1');
+            $exportType = (string)Yii::$app->request->post('export_type', 'folder');
+            $nameStyle = (string)Yii::$app->request->post('name_style', 'arabic');
+            if (!is_array($manifest) || !is_array($filterInput)) {
+                throw new \InvalidArgumentException('上传项目清单或号码筛选设置无效');
+            }
+            if (!in_array((string)$reverseInput, ['0', '1'], true)) {
+                throw new \InvalidArgumentException('反码选项无效');
+            }
+            $job = NumberMonitorBatchExportService::createQueuedJob(
+                (int)$this->_user_id,
+                \yii\web\UploadedFile::getInstancesByName('files'),
+                $manifest,
+                $filterInput,
+                (string)$reverseInput === '1',
+                $exportType,
+                $nameStyle
+            );
+            $queued = function_exists('push_queue_batch_export') && push_queue_batch_export(
+                \common\service\jobs\number_monitor\ExportNumberMonitorBatchJob::class,
+                ['uid' => (int)$this->_user_id, 'job_id' => $job['job_id'], 'business_id' => 'number-monitor-batch-export-' . $job['job_id']]
+            );
+            if (!$queued) {
+                NumberMonitorBatchExportService::markEnqueueFailed((int)$this->_user_id, $job['job_id'], '任务已保存，但未能进入后台队列，请稍后重试');
+                throw new \RuntimeException('任务进入队列失败，请稍后重试；已保留任务记录和上传文件名');
+            }
+            return $this->jsonResponse([
+                'success' => true,
+                'job' => $job,
+            ]);
+        } catch (\Throwable $exception) {
+            return $this->errorResponse($exception);
+        }
+    }
+
+    public function actionBatchStatus($job_id = '')
+    {
+        if (!$this->isSuperAdmin()) {
+            throw new ForbiddenHttpException('仅超级管理员可使用批量号码过滤与导出');
+        }
+        $job = NumberMonitorBatchExportService::readJob((int)$this->_user_id, (string)$job_id);
+        if (!$job) {
+            return $this->jsonResponse(['success' => false, 'message' => '任务不存在'], 404);
+        }
+        return $this->jsonResponse(['success' => true, 'job' => $job]);
+    }
+
+    public function actionBatchJobs()
+    {
+        if (!$this->isSuperAdmin()) {
+            throw new ForbiddenHttpException('仅超级管理员可使用批量号码过滤与导出');
+        }
+        return $this->jsonResponse([
+            'success' => true,
+            'jobs' => NumberMonitorBatchExportService::listJobs((int)$this->_user_id),
+        ]);
+    }
+
+    public function actionBatchDownload($job_id = '')
+    {
+        if (!$this->isSuperAdmin()) {
+            throw new ForbiddenHttpException('仅超级管理员可使用批量号码过滤与导出');
+        }
+        $uid = (int)$this->_user_id;
+        $path = NumberMonitorBatchExportService::downloadPath($uid, (string)$job_id);
+        if (!$path) {
+            return $this->jsonResponse(['success' => false, 'message' => '任务尚未完成或下载文件不存在'], 404);
+        }
+        $job = NumberMonitorBatchExportService::markDownloaded($uid, (string)$job_id);
+        if (!$job) {
+            return $this->jsonResponse(['success' => false, 'message' => '任务记录不可用'], 404);
+        }
+        return Yii::$app->response->sendFile($path, $job['download_name'], [
+            'mimeType' => 'application/zip',
+            'inline' => false,
+            'deleteAfterSend' => false,
         ]);
     }
 
@@ -147,6 +259,38 @@ class NumberMonitorController extends BaseController
                     (int)$before_id
                 ),
             ]);
+        } catch (\Throwable $exception) {
+            return $this->errorResponse($exception);
+        }
+    }
+
+    public function actionBetSettings($id = 0)
+    {
+        try {
+            return $this->jsonResponse([
+                'success' => true,
+                'settings' => NumberMonitorService::betSettingsForScheme((int)$this->_user_id, (int)$id),
+            ]);
+        } catch (\Throwable $exception) {
+            return $this->errorResponse($exception);
+        }
+    }
+
+    public function actionUpdateBetSettings()
+    {
+        try {
+            $rawSettings = Yii::$app->request->post('bet_settings', '');
+            $settings = json_decode((string)$rawSettings, true);
+            if (!is_array($settings)) {
+                throw new \InvalidArgumentException('监控设置格式无效，请重新打开设置');
+            }
+            $result = NumberMonitorService::updateBetSettings(
+                (int)$this->_user_id,
+                (int)Yii::$app->request->post('id', 0),
+                $settings,
+                (string)Yii::$app->request->post('confirm_real_mode', '') === '1'
+            );
+            return $this->jsonResponse(['success' => true, 'settings' => $result]);
         } catch (\Throwable $exception) {
             return $this->errorResponse($exception);
         }

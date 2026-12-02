@@ -28,6 +28,8 @@ $stateJson = Json::htmlEncode($dashboard);
          data-data-url="<?= Html::encode(Url::to(['/forum/number-monitor/data'])) ?>"
          data-scheme-url="<?= Html::encode(Url::to(['/forum/number-monitor/scheme'])) ?>"
          data-history-url="<?= Html::encode(Url::to(['/forum/number-monitor/history'])) ?>"
+         data-bet-settings-url="<?= Html::encode(Url::to(['/forum/number-monitor/bet-settings'])) ?>"
+         data-update-bet-settings-url="<?= Html::encode(Url::to(['/forum/number-monitor/update-bet-settings'])) ?>"
          data-save-history-retention-url="<?= Html::encode(Url::to(['/forum/number-monitor/save-history-retention'])) ?>"
          data-preview-url="<?= Html::encode(Url::to(['/forum/number-monitor/preview'])) ?>"
          data-create-url="<?= Html::encode(Url::to(['/forum/number-monitor/create'])) ?>"
@@ -35,12 +37,16 @@ $stateJson = Json::htmlEncode($dashboard);
          data-toggle-url="<?= Html::encode(Url::to(['/forum/number-monitor/toggle'])) ?>"
          data-clear-url="<?= Html::encode(Url::to(['/forum/number-monitor/clear'])) ?>"
          data-delete-scheme-url="<?= Html::encode(Url::to(['/forum/number-monitor/delete-scheme'])) ?>"
+         data-batch-export-url="<?= Html::encode(Url::to(['/forum/number-monitor/batch-export', 'embedded' => 1])) ?>"
          data-csrf="<?= Html::encode($csrfToken) ?>">
     <header class="nm-heading">
         <div>
             <h1>号码监控</h1>
             <div class="nm-live-line"><span class="nm-live-dot"></span><span id="nm-refresh-label">同步最新开奖</span><span class="nm-separator">·</span><span id="nm-current-issue">等待开奖</span></div>
         </div>
+        <?php if ($isSuperAdmin): ?>
+            <button type="button" class="nm-button nm-button-secondary nm-admin-batch-export" id="nm-open-batch-export"><i class="fa fa-magic" aria-hidden="true"></i> 批量过滤导出</button>
+        <?php endif; ?>
         <?php if ($isSuperAdmin): ?>
             <label class="nm-owner-select">
                 <span>监控账号</span>
@@ -73,7 +79,7 @@ $stateJson = Json::htmlEncode($dashboard);
                 <div class="nm-import-head">
                     <div>
                         <h2>添加号码文件</h2>
-                        <span class="nm-muted">每个 TXT 可用空行分套，最多 15 套；每套最多 10,000 组（保留重复号码）</span>
+                        <span class="nm-muted" id="nm-account-scheme-capacity">每个账号默认 200 套，管理员可单独设置至 800 套；每个 TXT 最多 15 套，每套最多 10,000 组（保留重复号码）</span>
                     </div>
                     <div class="nm-mobile-draws-action">
                         <button type="button" id="nm-mobile-draws-toggle" aria-label="查看最近开奖号" aria-controls="nm-draws-panel" aria-expanded="false">
@@ -121,11 +127,24 @@ $stateJson = Json::htmlEncode($dashboard);
                     <small>超出范围的号码监控历史不再显示</small>
                     <span id="nm-retention-feedback" role="status" aria-live="polite"></span>
                 </div>
+                <details class="nm-admin-queue-guide">
+                    <summary><i class="fa fa-tasks" aria-hidden="true"></i> 号码监控处理链路与队列</summary>
+                    <div class="nm-admin-queue-guide-grid">
+                        <div><strong>开奖状态计算</strong><code>common\service\jobs\number_monitor\ProcessNumberMonitorDrawJob</code><span>queue_monitor · 共用命中查询、逐账号状态计算、批量写入</span></div>
+                        <div><strong>投注状态推进</strong><code>common\service\jobs\number_monitor\ProcessNumberMonitorBetDrawJob</code><span>queue_monitor · 按 UID 汇总梯度状态耗时</span></div>
+                        <div><strong>投注任务生成</strong><code>common\service\jobs\number_monitor\PlaceNumberMonitorBetJob</code><span>queue_monitor · 生成游戏记录和异常监控任务</span></div>
+                        <div><strong>云端真实下注</strong><code>common\service\jobs\plan\UserTaskBetDispatchJob</code><span>queue_fast · 同一 UID FIFO 串行，其他 UID 并行</span></div>
+                        <div><strong>本地电脑下注</strong><code>Lucky5 客户端</code><span>不在云端下注队列；由客户电脑拉取并执行</span></div>
+                    </div>
+                    <p class="nm-admin-queue-guide-note">账号毫秒数只统计该账号逐方案状态计算；整期耗时包含共用命中查询和批量写入，两者都不含排队等待。</p>
+                </details>
+                <div id="nm-account-performance" class="nm-account-performance" hidden></div>
             <?php endif; ?>
             <div class="nm-board-viewport">
                 <div class="nm-board" id="nm-board" aria-live="polite"></div>
             </div>
             <div class="nm-scheme-menu" id="nm-scheme-menu" role="menu" hidden>
+                <button type="button" id="nm-edit-scheme-settings" role="menuitem">修改投注设置</button>
                 <button type="button" id="nm-delete-scheme" role="menuitem">删除</button>
             </div>
         </main>
@@ -159,13 +178,20 @@ $stateJson = Json::htmlEncode($dashboard);
             <header class="nm-import-config-header">
                 <div class="nm-import-config-icon"><i class="fa fa-sliders" aria-hidden="true"></i></div>
                 <div class="nm-import-config-heading">
-                    <p class="nm-import-config-eyebrow">监控方案设置</p>
+                    <p id="nm-import-config-eyebrow" class="nm-import-config-eyebrow">监控方案设置</p>
                     <h2 id="nm-import-config-title">导入配置</h2>
                     <p id="nm-import-config-summary">确认识别结果，并设置监控方式</p>
                 </div>
                 <button type="button" id="nm-import-config-close" class="nm-import-config-close" aria-label="关闭设置">关闭</button>
             </header>
             <div class="nm-import-config-content">
+                <section class="nm-config-section nm-bet-history-section" id="nm-bet-history-section" hidden aria-labelledby="nm-bet-history-title">
+                    <div class="nm-config-section-heading">
+                        <span class="nm-config-step">账</span>
+                        <div><h3 id="nm-bet-history-title">逐期投注进度</h3><p>按期保存梯度、金额与盘口执行结果</p></div>
+                    </div>
+                    <div class="nm-bet-history-list" id="nm-bet-history-list"></div>
+                </section>
                 <section class="nm-config-section nm-config-mode-section" aria-labelledby="nm-config-mode-title">
                     <div class="nm-config-section-heading">
                         <span class="nm-config-step">01</span>
@@ -207,11 +233,11 @@ $stateJson = Json::htmlEncode($dashboard);
                             <div><h3 id="nm-config-execution-title">执行与方向</h3><p>真实投注按个人信息中的下注位置执行</p></div>
                         </div>
                         <div class="nm-config-grid nm-config-grid-two">
-                            <fieldset class="nm-config-fieldset"><legend>执行模式</legend><div class="nm-config-segment" role="radiogroup" aria-label="执行模式"><label><input type="radio" name="nm-bet-is-test" value="1" checked><span>模拟</span></label><label><input type="radio" name="nm-bet-is-test" value="0"><span>真实</span></label></div></fieldset>
+                            <fieldset class="nm-config-fieldset"><legend>执行模式</legend><div class="nm-execution-choice-grid" role="radiogroup" aria-label="执行模式"><label class="nm-execution-choice nm-execution-sim"><input type="radio" name="nm-bet-is-test" value="1" checked><span><strong><i class="fa fa-flask" aria-hidden="true"></i>模拟运行</strong><small>只写模拟记录，不提交盘口</small></span></label><label class="nm-execution-choice nm-execution-real"><input type="radio" name="nm-bet-is-test" value="0"><span><strong><i class="fa fa-bolt" aria-hidden="true"></i>真实下注</strong><small>满足触发条件后自动提交盘口</small></span></label></div></fieldset>
                             <fieldset class="nm-config-fieldset"><legend>投注方向</legend><div class="nm-config-segment" role="radiogroup" aria-label="投注方向"><label><input type="radio" name="nm-bet-direct" value="1" checked><span>正投</span></label><label><input type="radio" name="nm-bet-direct" value="2"><span>反投</span></label></div></fieldset>
                         </div>
                         <div id="nm-real-bet-window" class="nm-config-real-window" hidden>
-                            <div class="nm-config-real-badge"><i class="fa fa-shield" aria-hidden="true"></i><span>仅在设定时间窗内真实下单，窗外按模拟记录</span></div>
+                            <div class="nm-config-real-badge"><i class="fa fa-exclamation-triangle" aria-hidden="true"></i><span>已选择真实下注：达到遗漏条件后会自动提交实际注单。仅在设定时间窗内真实下单，时间窗外按模拟记录。</span></div>
                             <div class="nm-config-grid nm-config-grid-two">
                                 <label class="nm-config-field"><span>真实投注开始</span><input id="nm-real-bet-start" type="time" value="00:00"></label>
                                 <label class="nm-config-field"><span>真实投注结束</span><input id="nm-real-bet-end" type="time" value="23:59"></label>
@@ -292,7 +318,7 @@ $stateJson = Json::htmlEncode($dashboard);
                             <label class="nm-config-inline-limit"><span>单套止损</span><span class="nm-config-input-wrap"><input id="nm-stop-loss" type="number" min="0" step="0.01" value="100000"><b>元</b></span></label>
                         </div>
                         <details class="nm-config-group-risk"><summary>设置整体止盈止损</summary><div class="nm-config-single-risk-row nm-config-group-risk-row"><label class="nm-config-inline-limit"><span>整体止盈</span><span class="nm-config-input-wrap"><input id="nm-group-stop-profit" type="number" min="0" step="0.01" placeholder="不设置"><b>元</b></span></label><label class="nm-config-inline-limit"><span>整体止损</span><span class="nm-config-input-wrap"><input id="nm-group-stop-loss" type="number" min="0" step="0.01" placeholder="不设置"><b>元</b></span></label></div></details>
-                        <label class="nm-config-cap"><span><i class="fa fa-lock" aria-hidden="true"></i>真实投注每期上限</span><span class="nm-config-cap-input"><b>¥</b><input id="nm-real-period-cap" type="number" min="1" max="1000000000" step="1" value="<?= (int)$realPeriodCap ?>" inputmode="numeric"></span><small>账号级总额，超限跳过当期并提示</small></label>
+                        <label class="nm-config-cap"><span><i class="fa fa-lock" aria-hidden="true"></i>真实投注每期上限</span><span class="nm-config-cap-input"><b>¥</b><input id="nm-real-period-cap" type="number" min="1" max="1000000000" step="1" value="<?= (int)$realPeriodCap ?>" inputmode="numeric"></span><small>账号级总额；保存此项会同步调整该账号号码监控的每期上限，超限将跳过当期</small></label>
                     </section>
                 </div>
             </div>
@@ -303,6 +329,13 @@ $stateJson = Json::htmlEncode($dashboard);
             </footer>
         </section>
     </div>
+    <div class="nm-batch-export-dialog" id="nm-batch-export-dialog" hidden>
+        <div class="nm-batch-export-backdrop" data-close-batch-export="1"></div>
+        <section class="nm-batch-export-panel" role="dialog" aria-modal="true" aria-label="号码批量过滤与导出">
+            <header class="nm-batch-export-modal-head"><div><span>ADMIN TOOL · LUCKY 5</span><strong>号码批量过滤与导出</strong></div><button type="button" id="nm-close-batch-export" aria-label="关闭"><i class="fa fa-times" aria-hidden="true"></i></button></header>
+            <iframe id="nm-batch-export-frame" title="号码批量过滤与导出"></iframe>
+        </section>
+    </div>
 </section>
 
 <style>
@@ -310,7 +343,7 @@ $stateJson = Json::htmlEncode($dashboard);
 .number-monitor *{box-sizing:border-box;letter-spacing:0}
 .nm-heading,.nm-heading>div,.nm-live-line,.nm-lottery-select,.nm-import-head,.nm-import-actions,.nm-dropzone,.nm-board-heading,.nm-board-heading>div,.nm-draws-heading,.nm-draws-heading>div,.nm-file-actions,.nm-file-title,.nm-scheme-head{display:flex;align-items:center}
 .nm-heading{justify-content:space-between;gap:20px;margin:0 0 18px}.nm-heading>div{display:block}.nm-eyebrow{margin:0 0 5px;color:var(--nm-teal);font-size:11px;font-weight:700;text-transform:uppercase}.nm-heading h1{margin:0;color:var(--nm-ink);font-size:25px;font-weight:700;line-height:1.25}.nm-live-line{gap:8px;margin-top:8px;color:var(--nm-muted);font-size:12px}.nm-live-dot{width:8px;height:8px;border-radius:50%;background:#2c9b76;box-shadow:0 0 0 3px rgba(44,155,118,.12)}.nm-separator{color:#a5b0b4}.nm-lottery-select{gap:10px;color:var(--nm-muted);font-size:12px}.nm-lottery-select select{min-width:136px;height:36px;border:1px solid var(--nm-line);border-radius:6px;background:var(--nm-paper);color:var(--nm-ink);padding:0 30px 0 10px;font-size:13px}
-.nm-workspace{display:grid;grid-template-columns:minmax(0,1fr) 270px;align-items:start;gap:16px}.nm-main{min-width:0}.nm-import-panel,.nm-draws{border:1px solid var(--nm-line);border-radius:8px;background:var(--nm-paper)}.nm-import-panel{padding:16px}.nm-import-head{justify-content:space-between;gap:16px;margin-bottom:12px}.nm-import-head h2,.nm-board-heading h2,.nm-draws-heading h2{margin:0;font-size:15px;font-weight:700;color:var(--nm-ink)}.nm-muted,.nm-draws-heading span{color:var(--nm-muted);font-size:11px}.nm-import-head .nm-muted{display:block;margin-top:4px}.nm-import-actions{gap:8px}.nm-button{height:34px;border:1px solid transparent;border-radius:5px;padding:0 13px;font-size:12px;font-weight:650;cursor:pointer;transition:background .15s,border-color .15s}.nm-button:disabled{cursor:not-allowed;opacity:.45}.nm-button-primary{background:var(--nm-teal);color:#fff}.nm-button-primary:hover:not(:disabled){background:#11736e}.nm-button-secondary{border-color:var(--nm-line);background:#fff;color:var(--nm-ink)}.nm-button-secondary:hover:not(:disabled){background:#f5f8f8}
+.nm-workspace{display:grid;grid-template-columns:minmax(0,1fr) 270px;align-items:start;gap:16px}.nm-main{min-width:0}.nm-import-panel,.nm-draws{border:1px solid var(--nm-line);border-radius:8px;background:var(--nm-paper)}.nm-import-panel{padding:16px}.nm-import-head{justify-content:space-between;gap:16px;margin-bottom:12px}.nm-import-head h2,.nm-board-heading h2,.nm-draws-heading h2{margin:0;font-size:15px;font-weight:700;color:var(--nm-ink)}.nm-muted,.nm-draws-heading span{color:var(--nm-muted);font-size:11px}.nm-import-head .nm-muted{display:block;margin-top:4px}.nm-import-actions{gap:8px}.nm-button{height:34px;border:1px solid transparent;border-radius:5px;padding:0 13px;font-size:12px;font-weight:650;cursor:pointer;transition:background .15s,border-color .15s}.nm-button:disabled{cursor:not-allowed;opacity:.45}.nm-admin-batch-export{display:inline-flex;align-items:center;gap:6px;text-decoration:none;white-space:nowrap}.nm-button-primary{background:var(--nm-teal);color:#fff}.nm-button-primary:hover:not(:disabled){background:#11736e}.nm-button-secondary{border-color:var(--nm-line);background:#fff;color:var(--nm-ink)}.nm-button-secondary:hover:not(:disabled){background:#f5f8f8}
 .nm-dropzone{width:100%;min-height:62px;gap:12px;border:1px dashed #b9cbca;border-radius:6px;background:#f8fbfa;padding:9px 12px;text-align:left;cursor:pointer}.nm-dropzone.dragging{border-color:var(--nm-teal);background:#edf8f6}.nm-drop-icon{display:grid;flex:0 0 38px;width:38px;height:38px;place-items:center;border-radius:6px;background:#e7f3f1;color:var(--nm-teal);font-size:16px}.nm-drop-copy{display:block;min-width:0;flex:1}.nm-drop-copy strong,.nm-drop-copy small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nm-drop-copy strong{font-size:12px;color:var(--nm-ink)}.nm-drop-copy small{margin-top:4px;color:var(--nm-muted);font-size:11px}.nm-drop-browse{border-left:1px solid var(--nm-line);padding:5px 3px 5px 12px;color:var(--nm-teal);font-size:12px;font-weight:650;white-space:nowrap}.nm-preview{max-height:180px;overflow:auto;margin-top:10px;border-top:1px solid var(--nm-line);padding-top:8px}.nm-preview-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:7px 2px;border-bottom:1px solid #edf1f2;font-size:11px}.nm-preview-row strong{font-weight:650}.nm-preview-row span{overflow:hidden;color:var(--nm-muted);text-overflow:ellipsis;white-space:nowrap}.nm-preview-row em{color:var(--nm-teal);font-style:normal;white-space:nowrap}.nm-feedback{min-height:0;color:var(--nm-muted);font-size:11px}.nm-feedback:not(:empty){padding-top:8px}.nm-feedback.error{color:#b43636}.nm-feedback.success{color:#167a61}
 .nm-board-heading{justify-content:space-between;margin:20px 2px 10px}.nm-board-heading>div{gap:9px}.nm-count{color:var(--nm-muted);font-size:11px}.nm-sync-state{color:var(--nm-muted);font-size:11px}.nm-sync-state.error{color:#b43636}.nm-board-viewport{overflow-x:auto;padding-bottom:10px;scrollbar-color:#bdcbcd transparent;scrollbar-width:thin}.nm-board{display:flex;align-items:stretch;gap:12px;min-height:300px}.nm-empty{display:grid;width:100%;min-height:240px;place-items:center;border:1px dashed #cbd6d7;border-radius:8px;color:var(--nm-muted);font-size:12px}.nm-empty strong{display:block;margin-bottom:6px;color:#50616a;font-size:13px}.nm-file-column{flex:0 0 252px;width:252px;min-height:292px;overflow:hidden;border:1px solid var(--nm-line);border-radius:8px;background:var(--nm-paper)}.nm-file-top{display:flex;align-items:flex-start;justify-content:space-between;gap:9px;padding:12px;border-bottom:1px solid var(--nm-line);background:#fafcfc}.nm-file-title{min-width:0;gap:8px}.nm-file-mark{display:grid;flex:0 0 28px;width:28px;height:28px;place-items:center;border-radius:5px;background:#e8f3f1;color:var(--nm-teal);font-size:12px}.nm-file-title strong{display:block;max-width:138px;overflow:hidden;color:var(--nm-ink);font-size:12px;text-overflow:ellipsis;white-space:nowrap}.nm-file-title small{display:block;margin-top:3px;color:var(--nm-muted);font-size:10px}.nm-file-actions{gap:5px}.nm-file-actions button{height:27px;border:1px solid var(--nm-line);border-radius:4px;background:white;color:#45555d;padding:0 7px;font-size:10px;cursor:pointer}.nm-file-actions button:hover{border-color:#9eaeaf;background:#f5f8f8}.nm-file-actions button[data-action="clear"]{color:#a43434}.nm-file-paused{padding:5px 12px;border-bottom:1px solid var(--nm-line);background:#f5f6f6;color:var(--nm-muted);font-size:10px}.nm-scheme-list{display:grid;align-content:start;gap:8px;padding:9px}.nm-scheme{border:1px solid #e6ebec;border-radius:6px;background:#fff;padding:9px}.nm-scheme-head{justify-content:space-between;gap:7px}.nm-scheme-head strong{overflow:hidden;color:var(--nm-ink);font-size:11px;font-weight:650;text-overflow:ellipsis;white-space:nowrap}.nm-streak{flex:0 0 auto;min-width:66px;padding:5px 7px;border-radius:4px;color:#fff;text-align:center;font-size:11px;font-weight:700;line-height:1.1}.nm-streak.hit{background:var(--nm-hit)}.nm-streak.miss{background:var(--nm-miss)}.nm-streak.none{background:#e9eff0;color:#617179}.nm-scheme-sample{overflow:hidden;margin-top:7px;color:var(--nm-muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;text-overflow:ellipsis;white-space:nowrap}.nm-scheme-meta{margin-top:5px;color:#89969a;font-size:10px}.nm-file-column.paused .nm-scheme{opacity:.66}
 .nm-color-switch{display:inline-flex;overflow:hidden;border:1px solid var(--nm-line);border-radius:6px;background:var(--nm-paper)}.nm-color-switch button{height:28px;border:0;background:transparent;color:var(--nm-muted);padding:0 7px;font-size:10px;cursor:pointer;white-space:nowrap}.nm-color-switch button[aria-pressed="true"]{background:#e8f0ff;color:#2455c9;font-weight:700}.number-monitor.nm-color-red-black{--nm-hit:#c62828;--nm-miss:#171717}
@@ -558,6 +591,21 @@ html[data-xl-theme="dark"] body.xl-admin-shell .number-monitor.nm-color-red-blac
 .nm-owner-card strong{overflow:hidden;font-size:14px;text-overflow:ellipsis;white-space:nowrap}
 .nm-owner-card span{color:var(--nm-muted);font-size:11px}
 .nm-owner-card b{color:var(--nm-teal);font-weight:600}
+.nm-owner-card .nm-owner-metric{font-size:10px;line-height:1.45;overflow-wrap:anywhere}
+.nm-duration{white-space:nowrap;text-decoration:underline dotted currentColor;text-underline-offset:2px;cursor:help}
+.nm-admin-queue-guide{margin:10px 0 12px;border:1px solid var(--nm-line);border-radius:8px;background:var(--nm-paper);color:var(--nm-ink)}
+.nm-admin-queue-guide>summary{display:flex;align-items:center;gap:8px;padding:9px 12px;cursor:pointer;font-size:12px;font-weight:700;list-style:none}
+.nm-admin-queue-guide>summary::-webkit-details-marker{display:none}
+.nm-admin-queue-guide-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;padding:0 10px 10px}
+.nm-admin-queue-guide-grid>div{display:grid;gap:4px;min-width:0;padding:9px;border-radius:7px;background:var(--nm-ground);font-size:10px}
+.nm-admin-queue-guide-grid code{color:var(--nm-teal);white-space:normal;overflow-wrap:anywhere;font-size:10px}
+.nm-admin-queue-guide-grid span{color:var(--nm-muted);line-height:1.4}
+.nm-account-performance{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:7px;margin:0 0 10px}
+.nm-account-performance-card{display:grid;gap:4px;min-width:0;padding:9px 11px;border:1px solid var(--nm-line);border-radius:7px;background:var(--nm-paper);font-size:11px}
+.nm-account-performance-card small{color:var(--nm-muted);overflow-wrap:anywhere}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-admin-queue-guide,html[data-xl-theme="dark"] body.xl-admin-shell .nm-account-performance-card{border-color:#34445b;background:#172231;color:#dbe5f2}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-admin-queue-guide-grid>div{background:#202d3e}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-admin-queue-guide-grid span,html[data-xl-theme="dark"] body.xl-admin-shell .nm-account-performance-card small{color:#9eacc0}
 @media(max-width:760px){.nm-heading{flex-wrap:wrap}.nm-owner-select{order:3;flex:0 0 100%;margin-left:0}.nm-owner-select select{width:100%}.nm-board.nm-owner-overview{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .nm-readonly .nm-scheme-menu-trigger{display:none}
 /* Align the monitor workspace with the shared admin shell. */
@@ -580,7 +628,9 @@ body.xl-admin-shell .nm-file-column{
     border-color:var(--xl-border);background:var(--xl-surface);
     box-shadow:0 3px 12px var(--xl-shadow);
 }
+.nm-batch-export-dialog[hidden]{display:none!important}.nm-batch-export-dialog{position:fixed;inset:0;z-index:12000;display:grid;place-items:center;padding:22px}.nm-batch-export-backdrop{position:absolute;inset:0;background:rgba(9,20,35,.68);backdrop-filter:blur(6px)}.nm-batch-export-panel{position:relative;display:grid;grid-template-rows:58px minmax(0,1fr);width:min(1220px,100%);height:min(900px,calc(100vh - 44px));height:min(900px,calc(100dvh - 44px));overflow:hidden;border:1px solid rgba(203,217,232,.85);border-radius:18px;background:var(--xl-surface,#fff);box-shadow:0 32px 100px rgba(5,18,42,.4)}.nm-batch-export-panel iframe{display:block;width:100%;height:100%;min-height:0;border:0;background:var(--xl-page,#f2f6fa)}.nm-batch-export-modal-head{display:flex;align-items:center;justify-content:space-between;padding:0 17px;border-bottom:1px solid var(--xl-border,#dce4ee);background:var(--xl-header,#fff)}.nm-batch-export-modal-head>div{display:grid;gap:2px}.nm-batch-export-modal-head span{color:var(--xl-accent,#315efb);font-size:9px;font-weight:800;letter-spacing:.09em}.nm-batch-export-modal-head strong{color:var(--xl-text,#17243a);font-size:13px}.nm-batch-export-modal-head button{display:grid;width:32px;height:32px;place-items:center;border:1px solid var(--xl-border,#dce4ee);border-radius:9px;background:var(--xl-surface,#fff);color:var(--xl-muted,#71809a);cursor:pointer}
 body.xl-admin-shell .nm-file-top{background:var(--xl-header)}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-batch-export-panel{border-color:#34445b;background:#151f2e}html[data-xl-theme="dark"] body.xl-admin-shell .nm-batch-export-modal-head{border-color:#34445b;background:#1b2737}html[data-xl-theme="dark"] body.xl-admin-shell .nm-batch-export-modal-head strong{color:#e4ebf5}html[data-xl-theme="dark"] body.xl-admin-shell .nm-batch-export-modal-head button{border-color:#43536a;background:#202d3e;color:#dbe5f2}
 @media(max-width:1100px){body.xl-admin-shell .nm-heading{flex-wrap:wrap}}
 @media(max-width:760px){
     body.xl-admin-shell .number-monitor{padding:0 8px 16px}
@@ -588,6 +638,7 @@ body.xl-admin-shell .nm-file-top{background:var(--xl-header)}
     html[data-xl-theme="dark"] body.xl-admin-shell .nm-heading{
         min-height:118px;padding:62px 8px 8px;border-radius:0 0 10px 10px;
     }
+    .nm-batch-export-dialog{align-items:end;padding:0}.nm-batch-export-panel{width:100%;height:96dvh;border-radius:18px 18px 0 0}.nm-batch-export-modal-head{min-height:56px;padding:0 12px}
 }
 </style>
 
@@ -630,6 +681,9 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-bet-pause-reason{color:#ff9a8
 .nm-config-type-options span{display:flex;align-items:center;justify-content:center;gap:3px;min-height:27px;border-radius:6px;color:#728097;font-size:9px;font-weight:650;white-space:nowrap}
 .nm-config-type-options span:before{content:'';width:10px;height:10px;flex:none;border:1px solid #b7c1d0;border-radius:3px;background:#fff}
 .nm-config-type-options input:checked+span{background:#fff;color:#3154c7;box-shadow:0 1px 5px rgba(23,40,72,.12)}
+.nm-bet-history-section{padding-bottom:12px}.nm-bet-history-list{display:grid;gap:6px}.nm-bet-history-row{display:grid;grid-template-columns:minmax(110px,1fr) minmax(140px,1fr) minmax(180px,1.4fr);align-items:center;gap:10px;padding:8px 10px;border:1px solid #e6ebf3;border-radius:10px;background:#fbfcff;color:#34435a;font-size:11px}.nm-bet-history-row>span{min-width:0}.nm-bet-history-row small{display:block;margin-top:3px;color:#7d8aa0;font-size:10px;overflow-wrap:anywhere}.nm-bet-history-period{font:700 11px ui-monospace,SFMono-Regular,Menlo,monospace}.nm-bet-history-status{font-weight:750}.nm-bet-history-status.status-4,.nm-bet-history-status.status-7{color:#c04438}.nm-bet-history-status.status-6,.nm-bet-history-status.status-5{color:#187a55}.nm-bet-history-empty{padding:10px;color:#75839a;font-size:11px}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-bet-history-row{border-color:#34445b;background:#172231;color:#dbe5f2}html[data-xl-theme="dark"] body.xl-admin-shell .nm-bet-history-row small,html[data-xl-theme="dark"] body.xl-admin-shell .nm-bet-history-empty{color:#9eacc0}
+@media(max-width:760px){.nm-bet-history-row{grid-template-columns:1fr 1fr;gap:5px 9px}.nm-bet-history-status{grid-column:1/-1}}
 .nm-config-type-options input:checked+span:before{content:'✓';display:grid;place-items:center;border-color:#5274ee;background:#5274ee;color:#fff;font-size:8px;line-height:1}
 .nm-config-type-options input:focus-visible+span{outline:2px solid var(--cfg-blue);outline-offset:1px}
 html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-type-options{border-color:#34445b;background:#172333}
@@ -711,6 +765,31 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-checkbox-option{color:
 html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-checkbox-option input{border-color:#58677b;background:#202d3e}
 html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-checkbox-option input:checked{border-color:#647ce0;background:#647ce0}
 html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{color:#9aa9bd}
+.nm-execution-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.nm-execution-choice{position:relative;display:flex;min-width:0;min-height:74px;align-items:center;border:1px solid #dce4ef;border-radius:13px;background:#fafcff;padding:10px 12px;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.nm-execution-choice input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.nm-execution-choice>span{display:grid;gap:5px;min-width:0}
+.nm-execution-choice strong{display:flex;align-items:center;gap:7px;color:#34435a;font-size:13px;font-weight:800}
+.nm-execution-choice small{color:#76849a;font-size:10px;line-height:1.35}
+.nm-execution-sim strong .fa{color:#5274d9}.nm-execution-real strong .fa{color:#c4473b}
+.nm-execution-sim.selected{border-color:#4770ed;background:#edf3ff;box-shadow:0 0 0 2px rgba(71,112,237,.12)}
+.nm-execution-real.selected{border-color:#d4483f;background:#fff0ee;box-shadow:0 0 0 2px rgba(212,72,63,.14)}
+.nm-execution-choice input:focus-visible+span{outline:2px solid #315efb;outline-offset:5px;border-radius:5px}
+.nm-config-real-window{border:1px solid #f0b6ae;border-radius:12px;background:linear-gradient(120deg,#fff1ef,#fff8f5);padding:12px}
+.nm-config-real-badge{margin-bottom:11px;color:#a62e28;font-size:11px;line-height:1.5}
+.nm-bet-mode-badge{display:inline-flex;align-items:center;gap:3px;border-radius:999px;padding:2px 6px;font-size:9px;font-weight:800;line-height:1.2}
+.nm-bet-mode-badge.sim{background:#eaf0ff;color:#3658af}.nm-bet-mode-badge.real{background:#ffebe8;color:#ad3329}
+.nm-bet-mode-mini{display:inline-grid;flex:none;width:15px;height:15px;place-items:center;border-radius:5px;font-size:8px;font-weight:900;line-height:1}
+.nm-bet-mode-mini.sim{background:#eaf0ff;color:#3658af}.nm-bet-mode-mini.real{background:#ffebe8;color:#ad3329}
+.nm-scheme-menu button#nm-edit-scheme-settings{color:var(--nm-teal)}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-execution-choice{border-color:#40516a;background:#1c2939}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-execution-choice strong{color:#e4ebf5}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-execution-choice small{color:#a8b6c9}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-execution-sim.selected{border-color:#647ce0;background:#26345a}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-execution-real.selected{border-color:#bc625d;background:#452d34}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-real-window{border-color:#86554f;background:#38282e}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-real-badge{color:#ffb8ae}
+@media(max-width:760px){.nm-execution-choice-grid{grid-template-columns:1fr}.nm-execution-choice{min-height:58px;padding:9px 11px}.nm-execution-choice>span{grid-template-columns:1fr;gap:3px}.nm-execution-choice small{font-size:10px}}
 @media(max-width:760px){.nm-config-filter-grid{grid-template-columns:minmax(0,1fr)}.nm-config-filter-mode{grid-template-columns:max-content max-content max-content;gap:5px}.nm-config-filter-actions,.nm-config-filter-positions{gap:5px}.nm-config-checkbox-option{gap:3px;font-size:10px}}
 </style>
 
@@ -770,6 +849,11 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{
     var importConfigDialog = document.getElementById('nm-import-config-dialog');
     document.body.appendChild(importConfigDialog);
     var importConfigPreviousFocus = null;
+    var editingBetScheme = null;
+    var editingBetOriginalSettings = null;
+    var batchExportDialog = document.getElementById('nm-batch-export-dialog');
+    var batchExportFrame = document.getElementById('nm-batch-export-frame');
+    var batchExportPreviousFocus = null;
     var drawsToggle = document.getElementById('nm-mobile-draws-toggle');
     var drawsBackdrop = document.getElementById('nm-draws-backdrop');
     var drawsPreviousFocus = null;
@@ -789,11 +873,37 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{
         return number.toLocaleString('en-US');
     }
 
+    function formatElapsed(value) {
+        var milliseconds = Math.max(0, Number(value) || 0);
+        var totalMinutes = Math.floor(milliseconds / 60000);
+        var hours = Math.floor(totalMinutes / 60);
+        var minutes = totalMinutes % 60;
+        return String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0');
+    }
+
+    function elapsedWithTooltip(value) {
+        var milliseconds = Math.max(0, Number(value) || 0);
+        var seconds = (milliseconds / 1000).toFixed(3).replace(/\.?0+$/, '');
+        var title = '精确处理时间：' + seconds + ' 秒（' + Math.round(milliseconds) + ' 毫秒）';
+        return '<span class="nm-duration" title="' + escapeHtml(title) + '" aria-label="' + escapeHtml(title) + '">' +
+            escapeHtml(formatElapsed(milliseconds)) + '</span>';
+    }
+
     function request(url, formData) {
         return fetch(url, {method:'POST', body:formData, credentials:'same-origin', headers:{'X-CSRF-Token':csrf}})
             .then(function (response) {
                 return response.json().then(function (body) {
                     if (!response.ok || !body.success) throw new Error(body.message || '请求未完成');
+                    return body;
+                });
+            });
+    }
+
+    function requestGet(url) {
+        return fetch(url, {credentials:'same-origin', headers:{'Accept':'application/json'}})
+            .then(function (response) {
+                return response.json().then(function (body) {
+                    if (!response.ok || !body.success) throw new Error(body.message || '读取设置失败');
                     return body;
                 });
             });
@@ -1032,6 +1142,11 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{
 
     function showSchemeMenu(id, x, y) {
         selectedSchemeForDeletion = Number(id);
+        var scheme = null;
+        (state.files || []).forEach(function (file) {
+            (file.schemes || []).forEach(function (item) { if (Number(item.id) === Number(id)) scheme = item; });
+        });
+        document.getElementById('nm-edit-scheme-settings').hidden = !scheme || Number(scheme.bet_mode) !== 1;
         schemeMenu.hidden = false;
         schemeMenu.style.left = Math.max(4, Math.min(x, window.innerWidth - schemeMenu.offsetWidth - 4)) + 'px';
         schemeMenu.style.top = Math.max(4, Math.min(y, window.innerHeight - schemeMenu.offsetHeight - 4)) + 'px';
@@ -1087,9 +1202,11 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{
             card.classList.toggle('selected', card.dataset.modeCard === mode);
         });
         document.getElementById('nm-bet-config-fields').hidden = mode !== 'bet';
-        document.getElementById('nm-import-config-submit').innerHTML = mode === 'bet'
-            ? '<i class="fa fa-check" aria-hidden="true"></i>保存设置并监控'
-            : '<i class="fa fa-check" aria-hidden="true"></i>开始监控';
+        document.getElementById('nm-import-config-submit').innerHTML = editingBetScheme
+            ? '<i class="fa fa-save" aria-hidden="true"></i>保存修改'
+            : (mode === 'bet'
+                ? '<i class="fa fa-check" aria-hidden="true"></i>保存设置并监控'
+                : '<i class="fa fa-check" aria-hidden="true"></i>开始监控');
     }
 
     function parseBetLadder() {
@@ -1117,6 +1234,10 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{
     function updateRealWindowVisibility() {
         var isTest = document.querySelector('input[name="nm-bet-is-test"]:checked').value === '1';
         document.getElementById('nm-real-bet-window').hidden = isTest;
+        document.querySelectorAll('.nm-execution-choice').forEach(function (choice) {
+            var radio = choice.querySelector('input[name="nm-bet-is-test"]');
+            choice.classList.toggle('selected', Boolean(radio && radio.checked));
+        });
     }
 
     function openImportConfig() {
@@ -1126,6 +1247,12 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{
             return;
         }
         selectedImportToken = selectedImportToken || createImportToken();
+        editingBetScheme = null;
+        document.getElementById('nm-bet-history-section').hidden = true;
+        document.querySelector('.nm-config-mode-section').hidden = false;
+        document.getElementById('nm-import-config-eyebrow').textContent = '监控方案设置';
+        document.getElementById('nm-import-config-title').textContent = '导入配置';
+        document.querySelector('input[name="nm-bet-is-test"][value="1"]').checked = true;
         var sourceName = selectedFolderFiles.length ? selectedFolderName + ' · ' + selectedFolderFiles.length + ' 个文件' : selectedFile.name;
         document.getElementById('nm-import-config-summary').textContent = sourceName + ' · ' + count + ' 套方案 · ' + formatCount(importedPatternCount()) + ' 组号码';
         document.getElementById('nm-import-config-feedback').textContent = '';
@@ -1138,10 +1265,131 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{
         updateBetLadderPreview();
     }
 
+    function setSelectedRadio(name, value) {
+        var radio = document.querySelector('input[name="' + name + '"][value="' + value + '"]');
+        if (radio) radio.checked = true;
+    }
+
+    function setSelectedChecks(name, values) {
+        var selected = (values || []).map(String);
+        document.querySelectorAll('input[name="' + name + '"]').forEach(function (input) {
+            input.checked = selected.indexOf(input.value) !== -1;
+        });
+    }
+
+    function populateBetSettings(settings) {
+        var filters = settings.filters || {};
+        setSelectedRadio('nm-import-mode', 'bet');
+        setSelectedRadio('nm-bet-is-test', String(Number(settings.is_test) === 1 ? 1 : 0));
+        setSelectedRadio('nm-bet-direct', String(Number(settings.bet_direct) || 1));
+        document.getElementById('nm-bet-trigger-misses').value = settings.trigger_misses || 1;
+        document.getElementById('nm-bet-ladder').value = (settings.ladder || []).map(function (amount) {
+            var value = Number(amount);
+            return Number.isFinite(value) ? value.toFixed(1).replace(/\.0$/, '') : String(amount);
+        }).join('-');
+        document.getElementById('nm-bet-continue-after-ladder').checked = Number(settings.continue_after_ladder) === 1;
+        document.getElementById('nm-real-bet-start').value = settings.real_bet_start_time || '00:00';
+        document.getElementById('nm-real-bet-end').value = settings.real_bet_end_time || '23:59';
+        var positionNames = {'1':'千', '2':'百', '3':'十', '4':'个'};
+        document.getElementById('nm-filter-positions').value = Object.keys(filters.position_limits || {}).map(function (position) {
+            return positionNames[position] + ':' + filters.position_limits[position];
+        }).join(' ');
+        positionLimitsEdited = false;
+        document.getElementById('nm-filter-include-digits').value = filters.include_digits || '';
+        document.getElementById('nm-filter-exclude-digits').value = filters.exclude_digits || '';
+        document.getElementById('nm-filter-sum-min').value = filters.sum_min == null ? '' : filters.sum_min;
+        document.getElementById('nm-filter-sum-max').value = filters.sum_max == null ? '' : filters.sum_max;
+        [['odd','odd_sel','odd_pos'],['even','even_sel','even_pos'],['big','big_sel','big_pos'],['small','small_sel','small_pos']].forEach(function (keys) {
+            var mode = filters[keys[1]];
+            setSelectedChecks('nm-filter-' + keys[0] + '-mode', mode == null ? [] : [mode]);
+            setSelectedChecks('nm-filter-' + keys[0] + '-position', String(filters[keys[2]] || '').split(',').filter(Boolean));
+        });
+        ['2','3','4','22','2b','22b','3b','4b','3n-2b','4s'].forEach(function (typeKey) {
+            var configKey = 'type_' + typeKey.replace('-', '_');
+            var value = filters[configKey];
+            setSelectedChecks('nm-filter-type-' + typeKey, value == null ? [] : [value]);
+        });
+        setSelectedChecks('nm-filter-recent-draws', Number(filters.recent_draws) > 0 ? [filters.recent_draws] : []);
+        document.getElementById('nm-stop-profit').value = settings.stop_profit == null ? 100000 : settings.stop_profit;
+        document.getElementById('nm-stop-loss').value = settings.stop_loss == null ? 100000 : settings.stop_loss;
+        document.getElementById('nm-group-stop-profit').value = settings.group_stop_profit || '';
+        document.getElementById('nm-group-stop-loss').value = settings.group_stop_loss || '';
+        document.querySelector('.nm-config-group-risk').open = Boolean(settings.group_stop_profit || settings.group_stop_loss);
+        if (Number(settings.real_period_cap) > 0) document.getElementById('nm-real-period-cap').value = settings.real_period_cap;
+        updateImportMode();
+        updateRealWindowVisibility();
+        updateBetLadderPreview();
+    }
+
+    function renderBetAttemptHistory(attempts) {
+        var section = document.getElementById('nm-bet-history-section');
+        var list = document.getElementById('nm-bet-history-list');
+        attempts = Array.isArray(attempts) ? attempts : [];
+        section.hidden = false;
+        if (!attempts.length) {
+            list.innerHTML = '<div class="nm-bet-history-empty">尚无投注期数记录，达到启投条件后会在这里显示每期金额与执行结果。</div>';
+            return;
+        }
+        var labels = {0:'等待执行',1:'模拟记录',2:'排队执行',3:'超过上限跳过',4:'明确失败',5:'已结算',6:'盘口确认成功',7:'结果不确定'};
+        list.innerHTML = attempts.map(function (attempt) {
+            var date = Number(attempt.created_at) ? new Date(Number(attempt.created_at) * 1000) : null;
+            var time = date ? (String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0') + ' ' + String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')) : '';
+            var amount = Number(attempt.planned_amount || 0).toFixed(2).replace(/\.00$/, '');
+            var mode = Number(attempt.is_test) === 1 ? '模拟' : '真实';
+            return '<div class="nm-bet-history-row"><span class="nm-bet-history-period">' + escapeHtml(attempt.qihao || '--') + '<small>' + escapeHtml(time) + '</small></span><span>第 ' + (Number(attempt.step || 0) + 1) + ' 档 · ¥' + escapeHtml(amount) + '<small>' + Number(attempt.code_count || 0) + ' 组 · ' + mode + '</small></span><span class="nm-bet-history-status status-' + Number(attempt.status) + '">' + escapeHtml(labels[Number(attempt.status)] || '处理中') + '<small>' + escapeHtml(attempt.message || '') + '</small></span></div>';
+        }).join('');
+    }
+
+    function openBetSettings(schemeId, button) {
+        if (!canEdit) return;
+        var scheme = null;
+        (state.files || []).forEach(function (file) {
+            (file.schemes || []).forEach(function (item) { if (Number(item.id) === Number(schemeId)) scheme = item; });
+        });
+        if (!scheme || Number(scheme.bet_mode) !== 1) {
+            setFeedback('仅支持修改已设置遗漏投注的方案', 'error');
+            return;
+        }
+        hideSchemeMenu();
+        editingBetScheme = scheme;
+        importConfigPreviousFocus = button || createButton;
+        document.getElementById('nm-bet-history-section').hidden = true;
+        document.querySelector('.nm-config-mode-section').hidden = true;
+        document.getElementById('nm-import-config-eyebrow').textContent = '已导入方案';
+        document.getElementById('nm-import-config-title').textContent = '修改投注设置';
+        document.getElementById('nm-import-config-feedback').textContent = '加载方案设置…';
+        document.getElementById('nm-import-config-submit').disabled = true;
+        importConfigDialog.hidden = false;
+        document.body.classList.add('nm-dialog-open');
+        importConfigDialog.querySelector('.nm-import-config-panel').focus();
+        var url = root.dataset.betSettingsUrl + '?id=' + encodeURIComponent(schemeId);
+        requestGet(url).then(function (body) {
+            if (editingBetScheme !== scheme || importConfigDialog.hidden) return;
+            var details = body.settings;
+            editingBetOriginalSettings = details.settings;
+            var canSaveSettings = Number(details.bet_state) !== 2;
+            document.getElementById('nm-import-config-summary').textContent = '隐藏计划 #' + Number(details.bet_plan_id || 0) + ' · ' + details.title + ' · ' + formatCount(details.pattern_count) + ' 组 · ' +
+                (Number(details.bet_state) === 2 ? '当前梯度第 ' + Number(details.bet_step) + ' 期' : '连续错 ' + Number(details.streak_count) + ' 期');
+            renderBetAttemptHistory(details.recent_attempts);
+            populateBetSettings(details.settings);
+            document.getElementById('nm-import-config-feedback').textContent = canSaveSettings
+                ? '保存后保留当前遗漏和梯度进度。整体止盈止损与真实投注上限为文件/账号级设置。'
+                : '当前梯度投注正在进行。为避免中途改金额或筛选，请等本轮投注完成后再保存修改。';
+            document.getElementById('nm-import-config-submit').disabled = !canSaveSettings;
+        }).catch(function (error) {
+            document.getElementById('nm-import-config-feedback').textContent = error.message;
+        });
+    }
+
     function closeImportConfig() {
         importConfigDialog.hidden = true;
         document.body.classList.remove('nm-dialog-open');
         document.getElementById('nm-import-config-feedback').textContent = '';
+        editingBetScheme = null;
+        editingBetOriginalSettings = null;
+        document.getElementById('nm-bet-history-section').hidden = true;
+        document.querySelector('.nm-config-mode-section').hidden = false;
+        document.getElementById('nm-import-config-submit').disabled = false;
         if (importConfigPreviousFocus && document.contains(importConfigPreviousFocus)) importConfigPreviousFocus.focus();
     }
 
@@ -1154,12 +1402,14 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{
         if (!Number.isInteger(triggerMisses) || triggerMisses < 1 || triggerMisses > 10000) {
             throw new Error('连续错期数须为 1 到 10,000 的整数');
         }
-        var hasTwoDigitSchemes = false;
-        if (selectedFolderFiles.length) {
+        var hasTwoDigitSchemes = editingBetScheme
+            ? Number(editingBetScheme.fixed_count) === 2
+            : false;
+        if (!editingBetScheme && selectedFolderFiles.length) {
             folderPreviewEntries.forEach(function (schemes) {
                 (schemes || []).forEach(function (scheme) { if (Number(scheme.fixed_count) === 2) hasTwoDigitSchemes = true; });
             });
-        } else {
+        } else if (!editingBetScheme) {
             previewSchemes.forEach(function (scheme) { if (Number(scheme.fixed_count) === 2) hasTwoDigitSchemes = true; });
         }
         if (hasTwoDigitSchemes && ladder.values.some(function (amount) { return amount < 1 || Math.floor(amount) !== amount; })) {
@@ -1442,6 +1692,12 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{
         var schemeTotal = 0;
         files.forEach(function (file) { schemeTotal += (file.schemes || []).length; });
         document.getElementById('nm-scheme-count').textContent = isSuperAdmin && ownerUid === 0 ? owners.length + ' 个账号' : schemeTotal + ' 套';
+        var capacityLabel = document.getElementById('nm-account-scheme-capacity');
+        if (capacityLabel && canEdit) {
+            var accountSchemeCount = Number(state.account_scheme_count || 0);
+            var accountSchemeLimit = Number(state.account_scheme_limit || 200);
+            capacityLabel.textContent = '当前账号 ' + accountSchemeCount + '/' + accountSchemeLimit + ' 套；管理员可设置至 800 套。每个 TXT 最多 15 套，每套最多 10,000 组（保留重复号码）';
+        }
         var latestIssue = state.draws && state.draws.length ? String(state.draws[0].qihao || '') : '';
         document.getElementById('nm-current-issue').textContent = latestIssue ? '最新 ' + latestIssue : '等待开奖';
         document.getElementById('nm-monitor-period').textContent = latestIssue ? '最新期号 ' + latestIssue : '最新期号 --';
@@ -1455,14 +1711,43 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{
         syncState.classList.toggle('error', false);
         syncState.classList.toggle('pending', !isProcessed);
 
+        if (isSuperAdmin) {
+            var performancePanel = document.getElementById('nm-account-performance');
+            var selectedOwner = owners.find(function (owner) { return Number(owner.uid) === ownerUid; });
+            if (performancePanel && ownerUid > 0 && selectedOwner) {
+                var monitorText = selectedOwner.monitor_qihao
+                    ? escapeHtml(selectedOwner.monitor_qihao) + ' · ' + Number(selectedOwner.monitor_scheme_count || 0) + ' 套 · 状态计算 ' + elapsedWithTooltip(selectedOwner.monitor_compute_ms || 0) + '/账号'
+                    : '尚无匹配耗时记录';
+                var betText = selectedOwner.bet_qihao
+                    ? escapeHtml(selectedOwner.bet_qihao) + ' · ' + Number(selectedOwner.bet_scheme_count || 0) + ' 套 · ' + elapsedWithTooltip(selectedOwner.bet_processing_ms || 0) + '/账号'
+                    : '尚无投注状态推进记录';
+                var serverBetText = selectedOwner.server_bet_qihao
+                    ? escapeHtml(selectedOwner.server_bet_qihao) + ' · ' + elapsedWithTooltip(selectedOwner.server_bet_duration_ms || 0)
+                    : '尚无云端真实下注耗时';
+                performancePanel.hidden = false;
+                performancePanel.innerHTML = '<div class="nm-account-performance-card"><strong>逐方案状态计算</strong><span>' + monitorText + '</span><small>整期处理 ' + elapsedWithTooltip(selectedOwner.monitor_total_ms || 0) + ' · ' + escapeHtml(selectedOwner.monitor_queue_name || 'queue_monitor') + '</small><small>' + escapeHtml(selectedOwner.monitor_queue_class || 'ProcessNumberMonitorDrawJob') + '</small></div>' +
+                    '<div class="nm-account-performance-card"><strong>投注状态推进</strong><span>' + betText + '</span><small>整期处理 ' + elapsedWithTooltip(selectedOwner.bet_total_ms || 0) + ' · ' + escapeHtml(selectedOwner.bet_queue_name || 'queue_monitor') + '</small><small>' + escapeHtml(selectedOwner.bet_queue_class || 'ProcessNumberMonitorBetDrawJob') + '</small></div>' +
+                    '<div class="nm-account-performance-card"><strong>云端真实下注</strong><span>' + serverBetText + '</span><small>' + escapeHtml(selectedOwner.server_bet_queue_name || 'queue_fast') + ' · ' + escapeHtml(selectedOwner.server_bet_job_class || 'UserTaskBetDispatchJob') + '</small></div>';
+            } else if (performancePanel) {
+                performancePanel.hidden = true;
+                performancePanel.innerHTML = '';
+            }
+        }
+
         if (isSuperAdmin && ownerUid === 0) {
             board.innerHTML = owners.length ? owners.map(function (owner) {
                 var uid = Number(owner.uid);
                 var name = owner.username || 'UID ' + uid;
+                var monitorMetric = owner.monitor_qihao
+                    ? '状态计算 ' + escapeHtml(owner.monitor_qihao) + ' · ' + elapsedWithTooltip(owner.monitor_compute_ms || 0)
+                    : '状态计算耗时待开奖';
+                var betMetric = owner.bet_qihao
+                    ? '投注推进 ' + escapeHtml(owner.bet_qihao) + ' · ' + elapsedWithTooltip(owner.bet_processing_ms || 0)
+                    : '投注推进待记录';
                 return '<button type="button" class="nm-owner-card" data-owner-uid="' + uid + '" aria-label="查看 ' + escapeHtml(name) + ' 的监控记录">' +
                     '<strong>' + escapeHtml(name) + '</strong><span>' + Number(owner.file_count) + ' 个文件 · ' +
-                    Number(owner.scheme_count) + ' 套方案</span><span><b>' + Number(owner.active_file_count) +
-                    ' 个文件运行中</b></span></button>';
+                    Number(owner.account_scheme_count || 0) + '/' + Number(owner.account_scheme_limit || 200) + ' 套方案</span><span><b>' + Number(owner.active_file_count) +
+                    ' 个文件运行中</b></span><span class="nm-owner-metric">' + monitorMetric + '</span><span class="nm-owner-metric">' + betMetric + '</span></button>';
             }).join('') : '<div class="nm-empty"><div><strong>暂无监控记录</strong></div></div>';
         } else if (!files.length) {
             board.innerHTML = '<div class="nm-empty"><div><strong>还没有监控文件</strong>导入 TXT 后，方案会显示在这里</div></div>';
@@ -1479,10 +1764,13 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{
                     var number = Number(scheme.line_no || schemeIndex + 1);
                     var statusText = status === 'hit' ? '中' : status === 'miss' ? '错' : paused ? '暂停' : '待开';
                     var sample = String(scheme.sample || '');
-                    var betDetail = Number(scheme.bet_mode) === 1
-                        ? '<small>投注：' + (Number(scheme.bet_state) === 3 ? '已暂停' : Number(scheme.bet_state) === 2 ? '梯度进行中' : '等待遗漏触发') + '</small>' + (scheme.bet_pause_reason ? '<small class="nm-bet-pause-reason">' + escapeHtml(scheme.bet_pause_reason) + '</small>' : '')
+                    var betModeBadge = Number(scheme.bet_mode) === 1
+                        ? '<span class="nm-bet-mode-mini ' + (Number(scheme.bet_is_test) === 1 ? 'sim' : 'real') + '" title="' + (Number(scheme.bet_is_test) === 1 ? '模拟投注，不提交盘口' : '真实下注，自动提交盘口') + '">' + (Number(scheme.bet_is_test) === 1 ? '模' : '真') + '</span>'
                         : '';
-                    return '<div class="nm-scheme" data-scheme-id="' + Number(scheme.id) + '"><button type="button" class="nm-scheme-view" data-action="view" data-id="' + Number(scheme.id) + '" aria-label="查看第' + number + '套，' + escapeHtml(scheme.title) + '，' + formatCount(scheme.pattern_count || 0) + '组号码" title="' + escapeHtml(scheme.title) + ' · 查看号码；右键可删除"><span class="nm-scheme-primary"><span class="nm-scheme-order">' + number + '.</span><span class="nm-scheme-quantity">' + formatCount(scheme.pattern_count || 0) + '</span><span class="nm-scheme-unit">组</span></span><span class="nm-scheme-detail"><strong>' + escapeHtml(scheme.title) + '</strong>' + (sample ? '<span>' + escapeHtml(sample) + '</span>' : '') + '<small>最近期号 ' + escapeHtml(scheme.last_qihao || '--') + '</small>' + betDetail + '</span></button><button type="button" class="nm-streak-button" data-action="history" data-id="' + Number(scheme.id) + '" aria-label="' + escapeHtml(label + '，查看逐期监控历史') + '" title="' + escapeHtml(label) + ' · 查看历史"><span class="nm-streak ' + status + '"><i class="fa ' + icon + '" aria-hidden="true"></i><span class="nm-streak-text">' + statusText + '</span>' + streak + '</span></button><button type="button" class="nm-scheme-menu-trigger" data-action="scheme-menu" data-id="' + Number(scheme.id) + '" aria-label="第' + number + '套更多操作" title="更多操作"><i class="fa fa-ellipsis-v" aria-hidden="true"></i></button></div>';
+                    var betDetail = Number(scheme.bet_mode) === 1
+                        ? '<small>计划 #' + Number(scheme.bet_plan_id || 0) + ' · <span class="nm-bet-mode-badge ' + (Number(scheme.bet_is_test) === 1 ? 'sim' : 'real') + '">' + (Number(scheme.bet_is_test) === 1 ? '模拟' : '真实') + '</span> · ' + (Number(scheme.bet_state) === 3 ? '已暂停' : Number(scheme.bet_state) === 2 ? '梯度进行中' : '等待遗漏触发') + (Number(scheme.bet_state) === 2 && scheme.bet_current_amount ? ' · ¥' + escapeHtml(scheme.bet_current_amount) + '/注' : '') + '</small>' + (scheme.bet_pause_reason ? '<small class="nm-bet-pause-reason">' + escapeHtml(scheme.bet_pause_reason) + '</small>' : '')
+                        : '';
+                    return '<div class="nm-scheme" data-scheme-id="' + Number(scheme.id) + '"><button type="button" class="nm-scheme-view" data-action="view" data-id="' + Number(scheme.id) + '" aria-label="查看第' + number + '套，' + escapeHtml(scheme.title) + '，' + formatCount(scheme.pattern_count || 0) + '组号码" title="' + escapeHtml(scheme.title) + ' · 查看号码；右键可删除"><span class="nm-scheme-primary"><span class="nm-scheme-order">' + number + '.</span><span class="nm-scheme-quantity">' + formatCount(scheme.pattern_count || 0) + '</span>' + betModeBadge + '<span class="nm-scheme-unit">组</span></span><span class="nm-scheme-detail"><strong>' + escapeHtml(scheme.title) + '</strong>' + (sample ? '<span>' + escapeHtml(sample) + '</span>' : '') + '<small>最近期号 ' + escapeHtml(scheme.last_qihao || '--') + '</small>' + betDetail + '</span></button><button type="button" class="nm-streak-button" data-action="history" data-id="' + Number(scheme.id) + '" aria-label="' + escapeHtml(label + '，查看逐期监控历史') + '" title="' + escapeHtml(label) + ' · 查看历史"><span class="nm-streak ' + status + '"><i class="fa ' + icon + '" aria-hidden="true"></i><span class="nm-streak-text">' + statusText + '</span>' + streak + '</span></button><button type="button" class="nm-scheme-menu-trigger" data-action="scheme-menu" data-id="' + Number(scheme.id) + '" aria-label="第' + number + '套更多操作" title="更多操作"><i class="fa fa-ellipsis-v" aria-hidden="true"></i></button></div>';
                 }).join('');
                 return '<section class="nm-file-column ' + (Number(file.status) === 1 ? '' : 'paused') + '" data-file-id="' + Number(file.id) + '">' +
                     '<header class="nm-file-top"><div class="nm-file-title"><span class="nm-file-mark"><i class="fa fa-file-text-o" aria-hidden="true"></i></span><strong title="' + escapeHtml(file.name) + '">' + escapeHtml(file.name) + '</strong></div><div class="nm-file-meta"><small>' + schemes.length + '套</small><span class="nm-file-period" title="' + escapeHtml(period.full) + '">' + escapeHtml(period.short) + '</span></div>' +
@@ -1687,7 +1975,7 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{
     createButton.addEventListener('click', openImportConfig);
 
     document.getElementById('nm-import-config-submit').addEventListener('click', function () {
-        if (busy || !previewed) return;
+        if (busy || (!editingBetScheme && !previewed)) return;
         var importSettings;
         try {
             importSettings = readImportSettings();
@@ -1695,6 +1983,36 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{
             document.getElementById('nm-import-config-feedback').textContent = error.message;
             return;
         }
+        if (editingBetScheme) {
+            var confirmRealMode = Boolean(editingBetOriginalSettings
+                && Number(editingBetOriginalSettings.is_test) === 1
+                && Number(importSettings.is_test) === 0);
+            if (confirmRealMode && !window.confirm('切换到真实下注后，该方案在满足遗漏条件时会自动提交实际注单。确定保存为真实模式吗？')) return;
+            var updateForm = new FormData();
+            updateForm.append('id', String(editingBetScheme.id));
+            updateForm.append('bet_settings', JSON.stringify(importSettings));
+            updateForm.append('confirm_real_mode', confirmRealMode ? '1' : '0');
+            var submitButton = document.getElementById('nm-import-config-submit');
+            submitButton.disabled = true;
+            document.getElementById('nm-import-config-feedback').textContent = '正在保存设置…';
+            request(root.dataset.updateBetSettingsUrl, updateForm).then(function () {
+                closeImportConfig();
+                setFeedback('已保存投注设置；遗漏与梯度进度保持不变', 'success');
+                return loadData();
+            }).catch(function (error) {
+                document.getElementById('nm-import-config-feedback').textContent = error.message;
+            }).finally(function () { submitButton.disabled = false; });
+            return;
+        }
+        var accountSchemeCount = Number(state.account_scheme_count || 0);
+        var accountSchemeLimit = Number(state.account_scheme_limit || 200);
+        var incomingSchemeCount = importedSchemeCount();
+        if (incomingSchemeCount > 0 && accountSchemeCount + incomingSchemeCount > accountSchemeLimit) {
+            document.getElementById('nm-import-config-feedback').textContent = '账号号码监控额度不足：当前 ' + accountSchemeCount + '/' + accountSchemeLimit + ' 套，本次需要 ' + incomingSchemeCount + ' 套。请先删除不需要的方案，或联系管理员调整账号额度。';
+            return;
+        }
+        if (Number(importSettings.is_test) === 0
+            && !window.confirm('已选择真实下注，达到遗漏条件后会自动提交实际注单。确认按当前梯度和限额开始吗？')) return;
         closeImportConfig();
         if (selectedFolderFiles.length) {
             busy = true; updateFileLabel();
@@ -1833,6 +2151,12 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{
             .then(function () { setFeedback('已删除这套监控方案', 'success'); })
             .catch(function (error) { setFeedback(error.message, 'error'); });
     });
+    document.getElementById('nm-edit-scheme-settings').addEventListener('click', function () {
+        if (!canEdit) return;
+        var id = selectedSchemeForDeletion;
+        var button = document.querySelector('.nm-scheme-menu-trigger[data-id="' + Number(id) + '"]');
+        openBetSettings(id, button);
+    });
     document.addEventListener('click', function (event) {
         if (!event.target.closest('#nm-scheme-menu, .nm-scheme-menu-trigger')) hideSchemeMenu();
     });
@@ -1898,11 +2222,36 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-filter-positions>span{
     document.addEventListener('fullscreenchange', updateFullscreenButton);
     document.addEventListener('keydown', function (event) {
         if (event.key !== 'Escape') return;
+        if (batchExportDialog && !batchExportDialog.hidden) { closeBatchExport(); return; }
         if (!importConfigDialog.hidden) { closeImportConfig(); return; }
         if (!schemeMenu.hidden) { hideSchemeMenu(); return; }
         if (!schemeDialog.hidden) closeScheme();
         else if (root.classList.contains('nm-mobile-draws-open')) closeDraws();
         else if (root.classList.contains('nm-focus-mode')) exitFocusMode();
+    });
+    function openBatchExport() {
+        if (!isSuperAdmin || !batchExportDialog) return;
+        batchExportPreviousFocus = document.activeElement;
+        batchExportDialog.hidden = false;
+        document.body.classList.add('nm-dialog-open');
+        if (!batchExportFrame.dataset.loaded) {
+            batchExportFrame.src = root.dataset.batchExportUrl;
+            batchExportFrame.dataset.loaded = '1';
+        }
+        document.getElementById('nm-close-batch-export').focus();
+    }
+    function closeBatchExport() {
+        if (!batchExportDialog || batchExportDialog.hidden) return;
+        batchExportDialog.hidden = true;
+        document.body.classList.remove('nm-dialog-open');
+        if (batchExportPreviousFocus && document.contains(batchExportPreviousFocus)) batchExportPreviousFocus.focus();
+    }
+    var batchExportButton = document.getElementById('nm-open-batch-export');
+    if (batchExportButton) batchExportButton.addEventListener('click', openBatchExport);
+    var batchExportCloseButton = document.getElementById('nm-close-batch-export');
+    if (batchExportCloseButton) batchExportCloseButton.addEventListener('click', closeBatchExport);
+    if (batchExportDialog) batchExportDialog.addEventListener('click', function (event) {
+        if (event.target.dataset.closeBatchExport) closeBatchExport();
     });
     window.addEventListener('resize', function () {
         if (window.innerWidth > 1600) closeDraws();

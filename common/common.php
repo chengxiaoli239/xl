@@ -238,6 +238,9 @@ if (!function_exists('push_queue')) {
             } elseif (!empty($params['queue_monitor'])) {
                 $type = 'queue_monitor';
                 $queue = \Yii::$app->queue_monitor;
+            } elseif (!empty($params['queue_batch_export'])) {
+                $type = 'queue_batch_export';
+                $queue = \Yii::$app->queue_batch_export;
             }
             \common\tools\Tool_Common::log('/queue/push-start', 'info', '入列开始1', ['params'=>$params, 'jobClass'=>$jobClass]);
             if (empty($jobClass)) {
@@ -330,6 +333,14 @@ if (!function_exists('push_queue_monitor')) {
     function push_queue_monitor($jobClass, array $params, $isRepush = false)
     {
         $params['queue_monitor'] = true;
+        return push_queue($jobClass, $params, $isRepush);
+    }
+}
+
+if (!function_exists('push_queue_batch_export')) {
+    function push_queue_batch_export($jobClass, array $params, $isRepush = false)
+    {
+        $params['queue_batch_export'] = true;
         return push_queue($jobClass, $params, $isRepush);
     }
 }

@@ -12,8 +12,8 @@ class NumberMonitorUserSetting extends \yii\db\ActiveRecord
     public function rules()
     {
         return [
-            [['uid', 'real_period_cap', 'updated_at'], 'integer'],
-            [['uid', 'real_period_cap'], 'required'],
+            [['uid', 'real_period_cap', 'max_scheme_count', 'updated_at'], 'integer'],
+            [['uid', 'real_period_cap', 'max_scheme_count'], 'required'],
         ];
     }
 }

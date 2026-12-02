@@ -2,6 +2,7 @@
 
 use yii\helpers\BaseStringHelper;
 use yii\helpers\Html;
+use yii\helpers\Url;
 use yii\grid\GridView;
 
 /* @var $this yii\web\View */
@@ -23,6 +24,26 @@ $taskSummary = static function (array $rows) {
 };
 $taskValue = static function ($value) {
     return trim((string)$value) === '' ? Html::tag('span', '-', ['class' => 'text-muted']) : Html::encode($value);
+};
+$monitorProgress = static function ($model) {
+    $scheme = $model->numberMonitorScheme;
+    if (!$scheme) {
+        return null;
+    }
+    $settings = json_decode((string)$scheme->bet_config, true);
+    $ladder = is_array($settings) ? ($settings['ladder'] ?? []) : [];
+    $step = max(0, (int)$scheme->bet_step - 1);
+    $taskAmount = is_numeric($model->single) && (float)$model->single > 0 ? (string)$model->single : '';
+    $amount = $taskAmount !== '' ? $taskAmount : ($scheme->bet_step > 0 ? ($ladder[$step] ?? '') : '');
+    $progress = (int)$scheme->bet_state === \backend\models\NumberMonitorScheme::BET_STATE_ACTIVE
+        ? '梯度第 ' . ((int)$scheme->bet_step) . ' 期'
+        : ((int)$scheme->bet_state === \backend\models\NumberMonitorScheme::BET_STATE_PAUSED && (int)$scheme->bet_step > 0
+            ? '投注暂停 · 梯度第 ' . ((int)$scheme->bet_step) . ' 期'
+            : '连续错 ' . (int)$scheme->streak_count . ' 期');
+    if ($amount !== '') {
+        $progress .= ' · ¥' . $amount . '/注';
+    }
+    return Html::encode($scheme->title . ' · ' . $progress);
 };
 ?>
 <input type="hidden" id="currentQihao" value="<?php echo $currentQihao;?>">
@@ -69,11 +90,20 @@ $taskValue = static function ($value) {
                         ['attribute' => 'plan_summary','label' => '计划/类型',
                             'contentOptions' => ['class' => 'task-summary-cell'],
                             'format'=>'raw',
-                            'value' => function($model) use ($taskSummary, $taskValue) {
-                                return $taskSummary([
-                                    ['计划', $taskValue($model->plan_id.'_'.$model->bet_sort_key)],
+                            'value' => function($model) use ($taskSummary, $taskValue, $monitorProgress) {
+                                $plan = Html::a($taskValue($model->plan_id.'_'.$model->bet_sort_key), Url::to([
+                                    '/forum/bet-error-plans-task/index',
+                                    'BetErrorPlansTask[plan_ids]' => (int)$model->plan_id,
+                                ]), ['title' => '点击筛选此计划的异常任务']);
+                                $rows = [
+                                    ['计划', $plan],
                                     ['类型', $taskValue(\backend\service\BetService::getTypeNameByTzType($model->tz_type))],
-                                ]);
+                                ];
+                                $progress = $monitorProgress($model);
+                                if ($progress !== null) {
+                                    $rows[] = ['号码监控', $taskValue($progress)];
+                                }
+                                return $taskSummary($rows);
                             }
                         ],
                         //'bet_url:url',

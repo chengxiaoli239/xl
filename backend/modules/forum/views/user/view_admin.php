@@ -9,6 +9,8 @@ use yii\grid\GridView;
 /* @var $this yii\web\View */
 /* @var $searchModel backend\models\searchs\TzSystemsUsers */
 /* @var $dataProvider yii\data\ActiveDataProvider */
+/* @var $schemeCapacities array */
+/* @var $canEditSchemeLimits bool */
 
 $this->title = Yii::t('app', 'Tz Systems Users');
 $this->params['breadcrumbs'][] = $this->title;
@@ -76,6 +78,39 @@ $summary = static function (array $rows) {
                                     ['UID', $textValue($model->uid)],
                                     ['账号', $login],
                                 ]);
+                            },
+                        ],
+                        ['attribute' => 'number_monitor_scheme_limit', 'label' => '号码监控额度', 'format' => 'raw',
+                            'contentOptions' => ['class' => 'admin-summary-cell'],
+                            'value' => function ($model) use ($summary, $schemeCapacities, $canEditSchemeLimits) {
+                                $capacity = $schemeCapacities[(int)$model->uid] ?? [
+                                    'scheme_count' => 0,
+                                    'scheme_limit' => \backend\service\NumberMonitorService::DEFAULT_SCHEMES_PER_USER,
+                                ];
+                                $count = (int)$capacity['scheme_count'];
+                                $limit = (int)$capacity['scheme_limit'];
+                                $countClass = $count > $limit ? 'text-danger' : 'text-muted';
+                                $rows = [['已用 / 上限', Html::tag('span', $count . ' / ' . $limit . ' 套', ['class' => $countClass])]];
+                                if ($canEditSchemeLimits) {
+                                    $form = Html::beginForm(['/forum/user/set-number-monitor-scheme-limit'], 'post', [
+                                        'class' => 'nm-scheme-limit-form',
+                                    ]);
+                                    $form .= Html::hiddenInput(Yii::$app->request->csrfParam, Yii::$app->request->csrfToken);
+                                    $form .= Html::hiddenInput('uid', (int)$model->uid);
+                                    $form .= Html::input('number', 'max_scheme_count', $limit, [
+                                        'min' => 1,
+                                        'max' => \backend\service\NumberMonitorService::MAX_SCHEMES_PER_USER,
+                                        'step' => 1,
+                                        'required' => true,
+                                        'class' => 'form-control input-sm',
+                                        'aria-label' => 'UID ' . (int)$model->uid . ' 号码监控方案上限',
+                                    ]);
+                                    $form .= Html::submitButton('保存', ['class' => 'btn btn-primary btn-xs']);
+                                    $form .= Html::endForm();
+                                    $form .= Html::tag('small', '默认 200 套；全彩种合计可设 1–800 套。调低额度不会删除已有方案，只会限制后续导入。', ['class' => 'text-muted']);
+                                    $rows[] = ['调整上限', $form];
+                                }
+                                return $summary($rows);
                             },
                         ],
                         ['attribute' => 'account_summary', 'label'=>'盘口/账号', 'format'=>'raw',
@@ -322,6 +357,16 @@ $this->registerCss(<<<'CSS'
 }
 .tz-systems-users-index .admin-summary .btn {
     margin: 1px 2px 1px 0;
+}
+.tz-systems-users-index .nm-scheme-limit-form {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.tz-systems-users-index .nm-scheme-limit-form .form-control {
+    width: 74px;
+    min-width: 74px;
+    padding: 3px 5px;
 }
 @media (max-width: 767px) {
     .tz-systems-users-index .panel-body {

@@ -9,7 +9,7 @@ $params = array_merge(
 return [
     'id' => 'app-console',
     'basePath' => dirname(__DIR__),
-    'bootstrap' => ['log', 'queue', 'queue_monitor'],
+    'bootstrap' => ['log', 'queue', 'queue_monitor', 'queue_batch_export'],
     'controllerNamespace' => 'console\controllers',
     'modules' => [
         'wechat' => [

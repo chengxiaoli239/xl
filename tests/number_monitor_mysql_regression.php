@@ -14,8 +14,11 @@ require dirname(__DIR__) . '/common/config/bootstrap.php';
 require dirname(__DIR__) . '/console/migrations/m261115_000001_create_number_monitor_tables.php';
 require dirname(__DIR__) . '/console/migrations/m261115_000002_add_occurrence_count_to_number_monitor_patterns.php';
 require dirname(__DIR__) . '/console/migrations/m261125_000001_add_number_monitor_betting.php';
+require dirname(__DIR__) . '/console/migrations/m261128_000001_create_number_monitor_account_metrics.php';
+require dirname(__DIR__) . '/console/migrations/m261128_000002_add_number_monitor_account_scheme_limit.php';
 
 use backend\models\NumberMonitorFile;
+use backend\models\NumberMonitorAccountMetric;
 use backend\models\NumberMonitorPattern;
 use backend\models\NumberMonitorScheme;
 use backend\service\NumberMonitorService;
@@ -90,12 +93,21 @@ $db->createCommand()->createTable('{{%tz_systems_users}}', [
     'account' => 'VARCHAR(80) NOT NULL DEFAULT "test"',
     'access_token' => 'VARCHAR(100) NOT NULL DEFAULT ""',
 ])->execute();
+$db->createCommand()->createTable('{{%admin}}', [
+    'id' => 'INT NOT NULL PRIMARY KEY',
+    'username' => 'VARCHAR(80) NOT NULL DEFAULT "monitor-test"',
+])->execute();
+$db->createCommand()->insert('{{%admin}}', ['id' => 9124, 'username' => 'monitor-vip-test'])->execute();
 $db->createCommand()->insert('{{%tz_systems}}', ['id' => 9, 'status' => 1])->execute();
 $migration = new m261115_000001_create_number_monitor_tables();
 $migration->safeUp();
 $migration = new m261115_000002_add_occurrence_count_to_number_monitor_patterns();
 $migration->safeUp();
 $migration = new m261125_000001_add_number_monitor_betting();
+$migration->safeUp();
+$migration = new m261128_000001_create_number_monitor_account_metrics();
+$migration->safeUp();
+$migration = new m261128_000002_add_number_monitor_account_scheme_limit();
 $migration->safeUp();
 $db->createCommand()->createTable('{{%data_deal_status}}', [
     'id' => 'INT NOT NULL AUTO_INCREMENT PRIMARY KEY',
@@ -105,6 +117,16 @@ $db->createCommand()->createTable('{{%data_deal_status}}', [
     'opProfitsPlans_status' => 'TINYINT NOT NULL DEFAULT 0',
     'created_at' => 'INT NOT NULL DEFAULT 0',
     'updated_at' => 'INT NOT NULL DEFAULT 0',
+])->execute();
+$db->createCommand()->createTable('{{%bet_error_plans_task}}', [
+    'id' => 'INT NOT NULL AUTO_INCREMENT PRIMARY KEY',
+    'uid' => 'INT NOT NULL', 'plan_id' => 'INT NOT NULL', 'lottery_type' => 'SMALLINT NOT NULL',
+    'qihao' => 'VARCHAR(24) NOT NULL', 'status' => 'TINYINT NOT NULL', 'post_desc' => 'TEXT NOT NULL',
+])->execute();
+$db->createCommand()->createTable('{{%betting_records}}', [
+    'id' => 'INT NOT NULL AUTO_INCREMENT PRIMARY KEY',
+    'uid' => 'INT NOT NULL', 'plan_id' => 'INT NOT NULL', 'lottery_type' => 'SMALLINT NOT NULL',
+    'qihao' => 'VARCHAR(24) NOT NULL',
 ])->execute();
 
 function addLoginTestPlan($db, int $uid, int $systemId, array $attributes = []): int
@@ -191,6 +213,40 @@ function addMonitorDraw($db, $qihao, $code)
     ])->execute();
 }
 
+function addPausedRecoveryScheme($db, int $fileId, int $groupId, int $lineNo, string $targetQihao,
+    string $pauseReason, int $attemptStatus, bool $addDefinitelyUnsentTask = false, bool $addAmbiguousTask = false): int
+{
+    $planId = 500000 + $lineNo;
+    $db->createCommand()->insert('{{%number_monitor_schemes}}', [
+        'file_id' => $fileId, 'bet_group_id' => $groupId, 'bet_plan_id' => $planId,
+        'source_hash' => hash('sha256', 'paused-recovery-' . $lineNo), 'bet_mode' => 1,
+        'bet_config' => json_encode(['trigger_misses' => 2, 'ladder' => ['0.10', '0.20'], 'is_test' => 0]),
+        'bet_state' => NumberMonitorScheme::BET_STATE_PAUSED, 'bet_step' => 1,
+        'bet_wait_until_streak' => 0, 'last_bet_draw_id' => (int)$GLOBALS['recoveryLatestDrawId'] - 1,
+        'bet_target_qihao' => $targetQihao, 'bet_pause_reason' => $pauseReason,
+        'uid' => 9010, 'lottery_type' => 8, 'line_no' => $lineNo, 'title' => 'paused-recovery-' . $lineNo,
+        'fixed_count' => 4, 'pattern_count' => 1, 'started_draw_id' => (int)$GLOBALS['recoveryLatestDrawId'] - 2,
+        'last_draw_id' => (int)$GLOBALS['recoveryLatestDrawId'], 'last_qihao' => (string)$GLOBALS['recoveryLatestDrawQihao'],
+        'current_status' => NumberMonitorScheme::STATUS_MISS, 'streak_count' => 5,
+        'created_at' => time(), 'updated_at' => time(), 'bet_updated_at' => time(),
+    ])->execute();
+    $schemeId = (int)$db->getLastInsertID();
+    $db->createCommand()->insert('{{%number_monitor_bet_attempts}}', [
+        'uid' => 9010, 'lottery_type' => 8, 'scheme_id' => $schemeId, 'qihao' => $targetQihao,
+        'step' => 0, 'is_test' => 0, 'status' => $attemptStatus, 'planned_amount' => 0.10,
+        'code_count' => 1, 'message' => $pauseReason, 'created_at' => time(), 'updated_at' => time(),
+    ])->execute();
+    if ($addDefinitelyUnsentTask || $addAmbiguousTask) {
+        $message = $addDefinitelyUnsentTask ? '本任务未发送盘口请求' : '请求超时，结果不确定';
+        $db->createCommand()->insert('{{%bet_error_plans_task}}', [
+            'uid' => 9010, 'plan_id' => $planId, 'lottery_type' => 8, 'qihao' => $targetQihao,
+            'status' => \backend\models\BetErrorPlansTask::STATUS_FAIL,
+            'post_desc' => json_encode(['msg' => $message], JSON_UNESCAPED_UNICODE),
+        ])->execute();
+    }
+    return $schemeId;
+}
+
 function monitorStreaks($fileId)
 {
     $rows = NumberMonitorScheme::find()->select(['current_status', 'streak_count'])
@@ -201,6 +257,9 @@ function monitorStreaks($fileId)
 }
 
 addMonitorDraw($db, '1001', '99999');
+checkMonitor(NumberMonitorService::hasDrawnBetPeriod(8, '1001')
+    && !NumberMonitorService::hasDrawnBetPeriod(8, '1002'),
+    'monitor betting must distinguish closed periods from future periods');
 $schemes = NumberSchemeParser::parse("1234 4567 8923\n\n1,3,5,6 0,3,6,1 9,1,4,5\n\n12XX 23XX 89XX\n\n234X 890X 234X 892X 235X");
 $created = NumberMonitorService::createFile(123, 8, 'sample.txt', $schemes);
 $fileId = $created['id'];
@@ -335,10 +394,11 @@ for ($i = 0; $i < 10; $i++) {
     $bulkSchemes[] = ['patterns' => $patterns];
 }
 for ($file = 0; $file < 100; $file++) {
-    NumberMonitorService::createFile(123, 8, 'bulk-' . $file . '.txt', $bulkSchemes);
+    // Spread the synthetic workload over accounts so the new 200-scheme default is respected.
+    NumberMonitorService::createFile(2000 + $file, 8, 'bulk-' . $file . '.txt', $bulkSchemes);
 }
-checkMonitor(NumberMonitorService::dashboardData(123, 8)['processed_draw_id']
-    === NumberMonitorService::dashboardData(123, 8)['latest_draw_id'], 'new file replayed draws from inactive period');
+checkMonitor(NumberMonitorService::dashboardData(2000, 8)['processed_draw_id']
+    === NumberMonitorService::dashboardData(2000, 8)['latest_draw_id'], 'new file replayed draws from inactive period');
 addMonitorDraw($db, '1008', '00000');
 $startedAt = microtime(true);
 checkMonitor(NumberMonitorService::processPendingDraws(8) === 1, 'bulk draw not processed');
@@ -350,6 +410,8 @@ $latestDraw = (new Query())->select(['id', 'qihao'])->from('{{%ssc_kj_data}}')
     ->where(['lottery_type' => 8])->orderBy(['id' => SORT_DESC])->one();
 checkMonitor($latestDraw, 'latest monitor draw fixture is missing');
 $latestDrawId = (int)$latestDraw['id'];
+$GLOBALS['recoveryLatestDrawId'] = $latestDrawId;
+$GLOBALS['recoveryLatestDrawQihao'] = (string)$latestDraw['qihao'];
 $staleDraw = (new Query())->select(['id', 'qihao'])->from('{{%ssc_kj_data}}')
     ->where(['id' => $latestDrawId - 1, 'lottery_type' => 8])->one();
 checkMonitor($staleDraw, 'stale monitor draw fixture is missing');
@@ -410,6 +472,32 @@ $db->createCommand()->insert('{{%number_monitor_schemes}}', [
     'created_at' => time(), 'updated_at' => time(), 'bet_updated_at' => time(),
 ])->execute();
 $recoveredSchemeId = (int)$db->getLastInsertID();
+$transactionFailureRecoveryId = addPausedRecoveryScheme(
+    $db, $betStateFileId, $betStateGroupId, 4, (string)$staleDraw['qihao'],
+    '投注任务未生成：号码监控任务与游戏记录未写入：操作成功',
+    \backend\models\NumberMonitorBetAttempt::STATUS_FAILED
+);
+$explicitlyUnsentRecoveryId = addPausedRecoveryScheme(
+    $db, $betStateFileId, $betStateGroupId, 5, (string)$staleDraw['qihao'],
+    '盘口执行结果不确定，请核对异常监控后再继续',
+    \backend\models\NumberMonitorBetAttempt::STATUS_UNKNOWN,
+    true
+);
+$ambiguousResultSchemeId = addPausedRecoveryScheme(
+    $db, $betStateFileId, $betStateGroupId, 6, (string)$staleDraw['qihao'],
+    '盘口执行结果不确定，请核对异常监控后再继续',
+    \backend\models\NumberMonitorBetAttempt::STATUS_UNKNOWN,
+    false,
+    true
+);
+$db->createCommand()->update('{{%bet_error_plans_task}}', [
+    'status' => \backend\models\BetErrorPlansTask::STATUS_WAIT,
+], ['plan_id' => 500006, 'qihao' => (string)$staleDraw['qihao']])->execute();
+$unknownWithoutTaskSchemeId = addPausedRecoveryScheme(
+    $db, $betStateFileId, $betStateGroupId, 7, (string)$staleDraw['qihao'],
+    '盘口执行结果不确定，请核对异常监控后再继续',
+    \backend\models\NumberMonitorBetAttempt::STATUS_UNKNOWN
+);
 $db->createCommand()->batchInsert('{{%number_monitor_bet_draw_events}}',
     ['lottery_type', 'draw_id', 'qihao', 'status', 'attempts', 'created_at', 'updated_at'], [
         [8, $latestDrawId - 1, (string)$staleDraw['qihao'], 0, 0, time(), time()],
@@ -425,7 +513,7 @@ checkMonitor(NumberMonitorService::processBetDrawEvent($staleEventId) === 0
         ->where(['id' => $staleEventId])->scalar() === 2
     && (int)NumberMonitorScheme::find()->select('last_bet_draw_id')->where(['id' => $betStateSchemeId])->scalar() === 0,
     'stale bet draw events must be completed without replaying a bet-state transition');
-checkMonitor(NumberMonitorService::processBetDrawEvent($currentEventId) === 3
+checkMonitor(NumberMonitorService::processBetDrawEvent($currentEventId) === 7
     && (int)(new Query())->select('status')->from('{{%number_monitor_bet_draw_events}}')
         ->where(['id' => $currentEventId])->scalar() === 2
     && (int)NumberMonitorScheme::find()->select('last_bet_draw_id')->where(['id' => $betStateSchemeId])->scalar() === $latestDrawId,
@@ -439,15 +527,38 @@ checkMonitor((int)NumberMonitorScheme::find()->select('bet_state')->where(['id' 
     && (int)NumberMonitorScheme::find()->select('bet_step')->where(['id' => $recoveredSchemeId])->scalar() === 1
     && (int)NumberMonitorScheme::find()->select('bet_wait_until_streak')->where(['id' => $recoveredSchemeId])->scalar() === 0,
     'a scheme paused only by exhausted ladder without attempts must recover at the first ladder step');
+foreach ([$transactionFailureRecoveryId, $explicitlyUnsentRecoveryId] as $recoveredUnsentId) {
+    $recoveredUnsent = NumberMonitorScheme::findOne($recoveredUnsentId);
+    checkMonitor((int)$recoveredUnsent->bet_state === NumberMonitorScheme::BET_STATE_ACTIVE
+        && (string)$recoveredUnsent->bet_target_qihao !== (string)$staleDraw['qihao'],
+        'a verified unsent attempt must skip the expired period and resume on a later one');
+}
+foreach ([$ambiguousResultSchemeId, $unknownWithoutTaskSchemeId] as $expiredResultSchemeId) {
+    $expiredResultScheme = NumberMonitorScheme::findOne($expiredResultSchemeId);
+    checkMonitor((int)$expiredResultScheme->bet_state === NumberMonitorScheme::BET_STATE_ACTIVE
+        && (string)$expiredResultScheme->bet_target_qihao !== (string)$staleDraw['qihao'],
+        'an expired failed/ambiguous result must skip its old period and continue future monitoring without replay');
+}
+checkMonitor((int)(new Query())->select('status')->from('{{%bet_error_plans_task}}')
+        ->where(['plan_id' => 500006, 'qihao' => (string)$staleDraw['qihao']])->scalar()
+        === \backend\models\BetErrorPlansTask::STATUS_WAIT,
+    'resuming future periods must retain, not delete or replay, an expired waiting task');
 $db->createCommand()->update('{{%number_monitor_schemes}}', [
     'bet_target_qihao' => '20261127146',
 ], ['id' => $noAttemptSchemeId])->execute();
 $placementStats = NumberMonitorService::queuePendingBetPlacements(10);
-$queuedPlacement = $GLOBALS['numberMonitorQueuedJobs'][0] ?? null;
-checkMonitor(($placementStats['queued'] ?? 0) === 1
-    && is_array($queuedPlacement)
-    && $queuedPlacement['job_class'] === \common\service\jobs\number_monitor\PlaceNumberMonitorBetJob::class
-    && strlen((string)($queuedPlacement['params']['business_id'] ?? '')) <= 32,
+$queuedPlacementJobs = array_values(array_filter($GLOBALS['numberMonitorQueuedJobs'], static function ($job) {
+    return ($job['job_class'] ?? '') === \common\service\jobs\number_monitor\PlaceNumberMonitorBetJob::class;
+}));
+$placementIdsFitQueueLog = count($queuedPlacementJobs) > 0;
+foreach ($queuedPlacementJobs as $queuedPlacement) {
+    if (strlen((string)($queuedPlacement['params']['business_id'] ?? '')) > 32) {
+        $placementIdsFitQueueLog = false;
+        break;
+    }
+}
+checkMonitor(($placementStats['queued'] ?? 0) === count($queuedPlacementJobs)
+    && $placementIdsFitQueueLog,
     'monitor betting queue business ID must fit the production queue_log varchar(32) column');
 $reserveMethod = new ReflectionMethod(NumberMonitorService::class, 'reserveBetPeriodAmount');
 $reserveMethod->setAccessible(true);
@@ -504,6 +615,87 @@ checkMonitor($additionalFile['scheme_count'] === 15 && $additionalFile['pattern_
     'account import exceeded the former 100000 pattern limit');
 checkMonitor((int)NumberMonitorScheme::find()->where(['uid' => 124])->sum('pattern_count') === 180000,
     'account pattern total did not preserve duplicate occurrences');
+
+$limitUid = 9124;
+$fifteenRepeatedSchemes = array_fill(0, 15, ['patterns' => ['1234']]);
+for ($batch = 0; $batch < 13; $batch++) {
+    NumberMonitorService::createFile($limitUid, 8, 'limit-' . $batch . '.txt', $fifteenRepeatedSchemes,
+        false, [], 'limit-batch-' . $batch);
+}
+NumberMonitorService::createFile($limitUid, 8, 'limit-last.txt', array_slice($fifteenRepeatedSchemes, 0, 5),
+    false, [], 'limit-batch-last');
+checkMonitor((int)NumberMonitorScheme::find()->where(['uid' => $limitUid])->count() === 200,
+    'the default account scheme capacity must stop at 200 across imported files');
+$schemeLimitRejected = false;
+try {
+    NumberMonitorService::createFile($limitUid, 8, 'over-limit.txt', [['patterns' => ['5678']]]);
+} catch (InvalidArgumentException $exception) {
+    $schemeLimitRejected = strpos($exception->getMessage(), '200') !== false;
+}
+checkMonitor($schemeLimitRejected, 'the account must not import a 201st scheme under its default limit');
+$db->createCommand()->insert('{{%number_monitor_user_settings}}', [
+    'uid' => $limitUid,
+    'real_period_cap' => 75000,
+    'max_scheme_count' => 200,
+    'updated_at' => time(),
+])->execute();
+checkMonitor(NumberMonitorService::setAccountSchemeLimit($limitUid, 800) === 800
+    && NumberMonitorService::schemeLimitForUser($limitUid) === 800
+    && (int)(new Query())->select('real_period_cap')->from('{{%number_monitor_user_settings}}')
+        ->where(['uid' => $limitUid])->scalar() === 75000,
+    'VIP quota update must preserve the separate real-bet cap');
+for ($batch = 0; $batch < 40; $batch++) {
+    NumberMonitorService::createFile($limitUid, 8, 'vip-' . $batch . '.txt', $fifteenRepeatedSchemes,
+        false, [], 'vip-batch-' . $batch);
+}
+checkMonitor((int)NumberMonitorScheme::find()->where(['uid' => $limitUid])->count() === 800,
+    'a VIP account must be able to import up to its configured 800-scheme limit');
+$vipSchemeLimitRejected = false;
+try {
+    NumberMonitorService::createFile($limitUid, 8, 'vip-over-limit.txt', [['patterns' => ['5678']]]);
+} catch (InvalidArgumentException $exception) {
+    $vipSchemeLimitRejected = strpos($exception->getMessage(), '800') !== false;
+}
+checkMonitor($vipSchemeLimitRejected, 'the account must not import an 801st scheme at its VIP limit');
+
+$legacyUid = 9126;
+$legacyFile = NumberMonitorService::createFile($legacyUid, 8, 'legacy-scheme-owner.txt', [
+    ['patterns' => ['1234']], ['patterns' => ['2345']], ['patterns' => ['3456']],
+]);
+NumberMonitorScheme::updateAll(['uid' => 0], ['file_id' => $legacyFile['id']]);
+$legacyCapacity = NumberMonitorService::schemeCapacityForUsers([$legacyUid]);
+$legacyOwner = null;
+foreach (NumberMonitorService::monitorOwners(8) as $owner) {
+    if ((int)$owner['uid'] === $legacyUid) {
+        $legacyOwner = $owner;
+        break;
+    }
+}
+checkMonitor(($legacyCapacity[$legacyUid]['scheme_count'] ?? 0) === 3
+    && (int)($legacyOwner['account_scheme_count'] ?? 0) === 3,
+    'account scheme totals must use the owning file for legacy scheme rows');
+
+$db->createCommand()->insert('{{%admin}}', ['id' => $limitUid + 1, 'username' => 'monitor-new-vip-test'])->execute();
+checkMonitor(NumberMonitorService::setAccountSchemeLimit($limitUid + 1, 800) === 800
+    && NumberMonitorService::schemeLimitForUser($limitUid + 1) === 800
+    && (int)(new Query())->select('real_period_cap')->from('{{%number_monitor_user_settings}}')
+        ->where(['uid' => $limitUid + 1])->scalar() === 100000,
+    'creating a VIP quota for a new account must preserve the default real-bet cap');
+
+NumberMonitorService::recordMonitorProcessingMetrics(8, '20261128001', [[
+    'uid' => $limitUid, 'scheme_count' => 200, 'hit_count' => 2, 'compute_ms' => 17,
+]], 42);
+NumberMonitorService::recordBetStateProcessingMetrics(8, '20261128001', [[
+    'uid' => $limitUid, 'scheme_count' => 20, 'processing_ms' => 31,
+]], 55);
+$accountMetric = NumberMonitorAccountMetric::findOne(['uid' => $limitUid, 'lottery_type' => 8]);
+checkMonitor($accountMetric && (int)$accountMetric->monitor_scheme_count === 200
+    && (int)$accountMetric->monitor_hit_count === 2 && (int)$accountMetric->monitor_compute_ms === 17
+    && (int)$accountMetric->monitor_total_ms === 42
+    && $accountMetric->monitor_queue_class === \common\service\jobs\number_monitor\ProcessNumberMonitorDrawJob::class
+    && (int)$accountMetric->bet_scheme_count === 20 && (int)$accountMetric->bet_processing_ms === 31
+    && $accountMetric->bet_queue_class === \common\service\jobs\number_monitor\ProcessNumberMonitorBetDrawJob::class,
+    'per-account monitoring and bet-state performance metrics must upsert without replacing each other');
 
 checkMonitor(!\common\service\CommonService::hasRealPlansActiveSys(9, 9001)
     && !\common\service\CommonService::hasPlansActiveSys(9, 9001),
