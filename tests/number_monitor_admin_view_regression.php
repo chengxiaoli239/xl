@@ -28,6 +28,11 @@ function checkView(bool $condition, string $message): void
     }
 }
 
+$monitorController = file_get_contents(dirname(__DIR__) . '/backend/modules/forum/controllers/NumberMonitorController.php');
+checkView(strpos($monitorController, 'use yii\\web\\UploadedFile;') !== false
+    && strpos($monitorController, 'use common\\service\\numberMonitor\\NumberSchemeParser;') !== false,
+    'file-upload controller classes must be imported from their owning namespaces');
+
 function renderMonitor(bool $isSuperAdmin, int $ownerUid): string
 {
     $dashboard = [
