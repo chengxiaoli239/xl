@@ -22,13 +22,21 @@ if (strpos(file_get_contents(dirname(__DIR__) . '/deploy/supervisor/xl-lottery-b
 $monitorSupervisor = file_get_contents(dirname(__DIR__) . '/deploy/supervisor/xl-lottery-monitor.ini');
 if (!preg_match('/\[program:xl_queue_monitor\][^\[]*numprocs=2/s', $monitorSupervisor)
     || strpos($monitorSupervisor, '备注：号码监控专用队列') === false
-    || strpos($monitorSupervisor, '备注：号码监控调度器') === false) {
-    throw new RuntimeException('monitor consumers or Supervisor purpose comments are missing');
+    || strpos($monitorSupervisor, '备注：号码监控调度器') === false
+    || strpos($monitorSupervisor, '/www/server/php/84/bin/php') === false
+    || strpos($monitorSupervisor, 'php74-yii') !== false) {
+    throw new RuntimeException('monitor consumers, Supervisor purpose comments, or PHP 8.4 commands are invalid');
 }
 $supervisorReadme = file_get_contents(dirname(__DIR__) . '/deploy/supervisor/README.md');
 foreach (['xl_queue_fast', 'xl_queue_open', 'xl_queue_monitor', 'xl_queue_monitor_scheduler', 'xl_queue_batch_export'] as $program) {
     if (strpos($supervisorReadme, '`' . $program . '`') === false) {
         throw new RuntimeException('Supervisor purpose guide is missing ' . $program);
+    }
+}
+foreach (['xl-lottery-queues.ini', 'xl-lottery-batch-export.ini'] as $configName) {
+    $config = file_get_contents(dirname(__DIR__) . '/deploy/supervisor/' . $configName);
+    if (strpos($config, '/www/server/php/84/bin/php') === false || strpos($config, 'php74-yii') !== false) {
+        throw new RuntimeException($configName . ' must run the PHP 8.4 CLI without the PHP 7.4 wrapper');
     }
 }
 $placementJob = file_get_contents(dirname(__DIR__) . '/common/service/jobs/number_monitor/PlaceNumberMonitorBetJob.php');

@@ -12,4 +12,4 @@
 | `xl_queue_batch_export` | 管理员批量过滤导出、文件处理和 ZIP 生成。 | 与其他队列隔离。 |
 | `vmq_alipaycode` | 站点支付插件的账单监控脚本。 | 外部支付插件进程，不属于 lottery_xl 的 Yii 队列。 |
 
-生产环境版本约定：Web 由 PHP-FPM 8.4 提供服务；目前队列启动脚本仍指定 PHP 7.4 CLI。新代码在不增加高版本语法依赖的前提下同时通过 PHP 7.4 与 PHP 8.4 检查，直到队列 CLI 也迁移到 PHP 8 后，再把项目最低版本约束提高到 PHP 8。不要只因 Web 已使用 PHP 8.4 就把 `composer.json` 的版本要求升高，否则当前 CLI 队列可能无法启动。
+生产环境版本约定：Web 由 PHP-FPM 8.4 提供服务，Supervisor 队列统一使用 `/www/server/php/84/bin/php`。新代码在提高 `composer.json` 最低版本要求之前，必须同时通过 PHP 7.4（保留旧回滚与客户客户端兼容）和 PHP 8.4/8.5 CI 矩阵；当前 `composer.json` 暂保留 `>=7.4`。生产服务器尚未安装 PHP 8.5，使用 8.5 前需先在独立环境验证并安装运行时。
