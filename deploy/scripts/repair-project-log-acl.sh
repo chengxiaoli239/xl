@@ -14,7 +14,7 @@ if [[ "${1:-}" == "--restore" ]]; then
   gzip -dc "$2" | awk -v root="$LOG_ROOT" '
     /^# file: / {
       path = substr($0, 9)
-      if (path != root && index(path, root "/") != 1) exit 1
+      if ((path != root && index(path, root "/") != 1) || path ~ /(^|\/)\.\.(\/|$)/) exit 1
       seen = 1
     }
     END { if (!seen) exit 1 }
