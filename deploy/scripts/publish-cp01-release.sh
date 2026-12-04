@@ -56,7 +56,9 @@ fi
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/xl-release.XXXXXX")"
 ARCHIVE="$TMP_DIR/release-files.tar.gz"
 trap 'unlink "$ARCHIVE" 2>/dev/null || true; rmdir "$TMP_DIR" 2>/dev/null || true' EXIT
-tar -czf "$ARCHIVE" -C "$SOURCE_ROOT" "${FILES[@]}"
+# macOS adds Finder provenance xattrs to tar archives unless disabled; those
+# headers are harmless but noisy on the Linux release host.
+COPYFILE_DISABLE=1 tar -czf "$ARCHIVE" -C "$SOURCE_ROOT" "${FILES[@]}"
 REMOTE_STAGE="/home/ec2-user/xl-release-${RELEASE_NAME}-$$.tar.gz"
 scp -o BatchMode=yes -o ConnectTimeout=10 "$ARCHIVE" "$SSH_HOST:$REMOTE_STAGE"
 
