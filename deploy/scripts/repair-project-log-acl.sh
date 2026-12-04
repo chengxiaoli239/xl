@@ -48,6 +48,9 @@ find "$LOG_ROOT" -type d -exec setfacl -m d:u:www:rwx,d:u:ec2-user:rwx {} +
 
 SMOKE="$(sudo -u ec2-user mktemp -d "$LOG_ROOT/.acl-smoke.XXXXXX")"
 trap 'unlink "$SMOKE/by-ec2.log" 2>/dev/null || true; unlink "$SMOKE/by-www.log" 2>/dev/null || true; unlink "$SMOKE/by-ec2/app.log" 2>/dev/null || true; unlink "$SMOKE/by-www/app.log" 2>/dev/null || true; rmdir "$SMOKE/by-ec2" 2>/dev/null || true; rmdir "$SMOKE/by-www" 2>/dev/null || true; rmdir "$SMOKE" 2>/dev/null || true' EXIT
+# mktemp creates mode 0700 and masks inherited default ACLs; grant the same
+# narrow shared access on this disposable test directory before testing children.
+setfacl -m u:www:rwx,u:ec2-user:rwx,d:u:www:rwx,d:u:ec2-user:rwx "$SMOKE"
 sudo -u ec2-user mkdir "$SMOKE/by-ec2"
 sudo -u www sh -c 'printf "web\n" > "$1/by-ec2.log"; printf "web\n" >> "$1/by-ec2/app.log"' sh "$SMOKE/by-ec2"
 sudo -u ec2-user sh -c 'printf "worker\n" >> "$1/by-ec2.log"; printf "worker\n" >> "$1/by-ec2/app.log"' sh "$SMOKE"
