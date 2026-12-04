@@ -107,9 +107,15 @@ $migration->safeUp();
 $migration = new m261125_000001_add_number_monitor_betting();
 $migration->safeUp();
 $migration = new m261128_000001_create_number_monitor_account_metrics();
-$migration->safeUp();
+$migration->up();
+$migration->up();
 $migration = new m261128_000002_add_number_monitor_account_scheme_limit();
-$migration->safeUp();
+$migration->up();
+$migration->up();
+checkMonitor(Yii::$app->db->getTableSchema('{{%number_monitor_account_metrics}}', true)->primaryKey === ['uid', 'lottery_type'],
+    'account metric migration must apply and retry safely without a DDL transaction');
+checkMonitor(isset(Yii::$app->db->getTableSchema('{{%number_monitor_user_settings}}', true)->columns['max_scheme_count']),
+    'account scheme limit migration must apply and retry safely without a DDL transaction');
 $db->createCommand()->createTable('{{%data_deal_status}}', [
     'id' => 'INT NOT NULL AUTO_INCREMENT PRIMARY KEY',
     'lottery_type' => 'SMALLINT NOT NULL',
