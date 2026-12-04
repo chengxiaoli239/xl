@@ -36,6 +36,9 @@ class AdminModel extends BaseModel implements IdentityInterface
     const STATUS_DELETED = 0;
     const STATUS_ACTIVE = 10;
 
+    // 标记改密后的凭证，避免无版本号的旧会话在改密后被重新接纳。
+    const PASSWORD_AUTH_PREFIX = 'pw1_';
+
     const USER_TYPE_SUPER_ADMIN = 0;
     const USER_TYPE_QX = 1;
     const USER_TYPE_3D_ADMIN = 2;
@@ -233,6 +236,20 @@ class AdminModel extends BaseModel implements IdentityInterface
     public function setPassword($password)
     {
         $this->password_hash = Yii::$app->security->generatePasswordHash($password);
+    }
+
+    public function beforeSave($insert)
+    {
+        if (!parent::beforeSave($insert)) {
+            return false;
+        }
+        if (!$insert && $this->hasAttribute('password_hash')
+            && $this->isAttributeChanged('password_hash')) {
+            // 与密码同一条 UPDATE 保存；失败/回滚时不会撤销其他设备的会话。
+            $this->auth_key = self::PASSWORD_AUTH_PREFIX
+                . Yii::$app->security->generateRandomString(28);
+        }
+        return true;
     }
 
     /**

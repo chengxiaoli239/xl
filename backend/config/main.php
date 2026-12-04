@@ -91,6 +91,7 @@ return [
             ],
         ],
         'user' => [
+            'class' => 'backend\components\PasswordSessionUser',
             'identityClass' => 'common\models\AdminModel',
             'enableAutoLogin' => true,
         ],

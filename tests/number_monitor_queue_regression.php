@@ -43,10 +43,20 @@ $placementJob = file_get_contents(dirname(__DIR__) . '/common/service/jobs/numbe
 $monitorService = file_get_contents(dirname(__DIR__) . '/backend/service/NumberMonitorService.php');
 if (strpos($placementJob, "busy_reason'] ?? '') === 'period_budget_lock'") === false
     || strpos($placementJob, "'budget_retry'] ?? 0") === false
-    || strpos($placementJob, "'-budget-retry-'") === false
+    || strpos($placementJob, "buildBusinessId(\$schemeId, \$qihao, 'budget'") === false
     || strpos($monitorService, 'const PLACE_BET_QUEUE_LOCK_SECONDS = 125;') === false
     || strpos($monitorService, 'const PLACE_BET_LOCK_SECONDS = 120;') === false) {
     throw new RuntimeException('monitor bet lock contention must use bounded budget retries and scheduler recovery');
+}
+$businessIdBuilder = new ReflectionMethod(
+    \common\service\jobs\number_monitor\PlaceNumberMonitorBetJob::class,
+    'buildBusinessId'
+);
+foreach (['', 'period', 'budget', 'confirm'] as $phase) {
+    $businessId = $businessIdBuilder->invoke(null, PHP_INT_MAX, str_repeat('9', 24), $phase, 30);
+    if (strlen($businessId) > 32) {
+        throw new RuntimeException('monitor queue business identifiers must fit queue_log.business_id');
+    }
 }
 $busyBranchOffset = strpos($placementJob, "if ((\$result['status'] ?? '') === 'busy')");
 $schemeLockBranch = $busyBranchOffset === false ? '' : substr($placementJob, $busyBranchOffset);

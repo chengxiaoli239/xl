@@ -76,3 +76,5 @@ jobs:
           for test in tests/*_regression.php; do
             php "$test"
           done
+      - name: Run browser sound reminder regression
+        run: node tests/number_monitor_sound_alert_regression.js

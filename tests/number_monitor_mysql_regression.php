@@ -18,6 +18,7 @@ require dirname(__DIR__) . '/console/migrations/m261128_000001_create_number_mon
 require dirname(__DIR__) . '/console/migrations/m261128_000002_add_number_monitor_account_scheme_limit.php';
 
 use backend\models\NumberMonitorFile;
+use backend\models\NumberMonitorBetGroup;
 use backend\models\NumberMonitorAccountMetric;
 use backend\models\NumberMonitorPattern;
 use backend\models\NumberMonitorScheme;
@@ -127,6 +128,10 @@ $db->createCommand()->createTable('{{%betting_records}}', [
     'id' => 'INT NOT NULL AUTO_INCREMENT PRIMARY KEY',
     'uid' => 'INT NOT NULL', 'plan_id' => 'INT NOT NULL', 'lottery_type' => 'SMALLINT NOT NULL',
     'qihao' => 'VARCHAR(24) NOT NULL',
+    'is_profits_record' => 'TINYINT NOT NULL DEFAULT 0',
+    'is_simulate' => 'TINYINT NOT NULL DEFAULT 0',
+    'sn' => 'VARCHAR(64) NOT NULL DEFAULT ""',
+    'profits' => 'DECIMAL(12,2) NOT NULL DEFAULT 0',
 ])->execute();
 
 function addLoginTestPlan($db, int $uid, int $systemId, array $attributes = []): int
@@ -507,17 +512,96 @@ $staleEventId = (int)(new Query())->select('id')->from('{{%number_monitor_bet_dr
     ->where(['lottery_type' => 8, 'draw_id' => $latestDrawId - 1])->scalar();
 $currentEventId = (int)(new Query())->select('id')->from('{{%number_monitor_bet_draw_events}}')
     ->where(['lottery_type' => 8, 'draw_id' => $latestDrawId])->scalar();
+
+$profitStopSchemeIds = [];
+$profitStopGroupIds = [];
+foreach ([
+    [
+        'name' => 'group-profit-stop', 'profit' => 12.00,
+        'group_stop_profit' => 10.00, 'group_stop_loss' => null,
+        'scheme_stop_profit' => 0, 'scheme_stop_loss' => 0,
+    ],
+    [
+        'name' => 'group-loss-stop', 'profit' => -12.00,
+        'group_stop_profit' => null, 'group_stop_loss' => 10.00,
+        'scheme_stop_profit' => 0, 'scheme_stop_loss' => 0,
+    ],
+    [
+        'name' => 'scheme-profit-stop', 'profit' => 12.00,
+        'group_stop_profit' => null, 'group_stop_loss' => null,
+        'scheme_stop_profit' => 10.00, 'scheme_stop_loss' => 0,
+    ],
+] as $profitCase) {
+    $uid = 9012 + count($profitStopSchemeIds);
+    $fileName = $profitCase['name'] . '.txt';
+    $db->createCommand()->insert('{{%number_monitor_files}}', [
+        'uid' => $uid, 'lottery_type' => 8, 'name' => $fileName, 'status' => 1,
+        'scheme_count' => 1, 'created_at' => time(), 'updated_at' => time(),
+    ])->execute();
+    $profitFileId = (int)$db->getLastInsertID();
+    $batchToken = $profitCase['name'] . '-group';
+    $db->createCommand()->insert('{{%number_monitor_bet_groups}}', [
+        'uid' => $uid, 'lottery_type' => 8, 'batch_token' => $batchToken,
+        'settings_hash' => hash('sha256', $batchToken), 'name' => $batchToken, 'status' => 1,
+        'stop_profit' => $profitCase['group_stop_profit'], 'stop_loss' => $profitCase['group_stop_loss'],
+        'created_at' => time(), 'updated_at' => time(),
+    ])->execute();
+    $profitGroupId = (int)$db->getLastInsertID();
+    $profitStopGroupIds[$profitCase['name']] = $profitGroupId;
+    $profitPlanId = addLoginTestPlan($db, $uid, 9, [
+        'is_number_monitor' => 1,
+        'is_test' => 1,
+    ]);
+    $db->createCommand()->insert('{{%number_monitor_schemes}}', [
+        'file_id' => $profitFileId, 'bet_group_id' => $profitGroupId, 'bet_plan_id' => $profitPlanId,
+        'source_hash' => hash('sha256', $profitCase['name']), 'bet_mode' => 1,
+        'bet_config' => json_encode([
+            'trigger_misses' => 1,
+            'ladder' => ['0.10'],
+            'is_test' => 1,
+            'stop_profit' => $profitCase['scheme_stop_profit'],
+            'stop_loss' => $profitCase['scheme_stop_loss'],
+        ]),
+        'bet_state' => NumberMonitorScheme::BET_STATE_WAITING, 'bet_step' => 0,
+        'last_bet_draw_id' => $latestDrawId - 1,
+        'uid' => $uid, 'lottery_type' => 8, 'line_no' => 1, 'title' => $profitCase['name'],
+        'fixed_count' => 4, 'pattern_count' => 1, 'started_draw_id' => $latestDrawId - 2,
+        'last_draw_id' => $latestDrawId, 'last_qihao' => (string)$latestDraw['qihao'],
+        'current_status' => NumberMonitorScheme::STATUS_MISS, 'streak_count' => 1,
+        'created_at' => time(), 'updated_at' => time(), 'bet_updated_at' => time(),
+    ])->execute();
+    $profitStopSchemeId = (int)$db->getLastInsertID();
+    $profitStopSchemeIds[$profitCase['name']] = $profitStopSchemeId;
+    $db->createCommand()->update('{{%user_sys_plans}}', [
+        'number_monitor_scheme_id' => $profitStopSchemeId,
+    ], ['id' => $profitPlanId])->execute();
+    $db->createCommand()->insert('{{%betting_records}}', [
+        'uid' => $uid, 'plan_id' => $profitPlanId, 'lottery_type' => 8,
+        'qihao' => (string)$latestDraw['qihao'], 'is_profits_record' => 1,
+        'is_simulate' => 0, 'sn' => 'synthetic-real-record', 'profits' => $profitCase['profit'],
+    ])->execute();
+}
 Yii::$app->cache->set(\common\service\cache\CacheKeyService::lotteryDealStatus(8, (string)$latestDraw['qihao'], 'opProfitsPlans_status'), 2, 300);
 checkMonitor(NumberMonitorService::processBetDrawEvent($staleEventId) === 0
     && (int)(new Query())->select('status')->from('{{%number_monitor_bet_draw_events}}')
         ->where(['id' => $staleEventId])->scalar() === 2
     && (int)NumberMonitorScheme::find()->select('last_bet_draw_id')->where(['id' => $betStateSchemeId])->scalar() === 0,
     'stale bet draw events must be completed without replaying a bet-state transition');
-checkMonitor(NumberMonitorService::processBetDrawEvent($currentEventId) === 7
+checkMonitor(NumberMonitorService::processBetDrawEvent($currentEventId) === 10
     && (int)(new Query())->select('status')->from('{{%number_monitor_bet_draw_events}}')
         ->where(['id' => $currentEventId])->scalar() === 2
     && (int)NumberMonitorScheme::find()->select('last_bet_draw_id')->where(['id' => $betStateSchemeId])->scalar() === $latestDrawId,
     'current bet draw event must use a row lock and advance the scheme cursor');
+foreach ($profitStopSchemeIds as $profitCase => $profitStopSchemeId) {
+    checkMonitor((int)NumberMonitorScheme::find()->select('bet_state')->where(['id' => $profitStopSchemeId])->scalar()
+        === NumberMonitorScheme::BET_STATE_PAUSED,
+        $profitCase . ' thresholds from post-draw profits must pause betting while keeping monitoring active');
+}
+foreach (['group-profit-stop', 'group-loss-stop'] as $profitCase) {
+    checkMonitor((int)NumberMonitorBetGroup::find()->select('status')
+        ->where(['id' => $profitStopGroupIds[$profitCase]])->scalar() === NumberMonitorBetGroup::STATUS_PAUSED,
+        $profitCase . ' must pause the whole file group after its realized profit threshold is reached');
+}
 checkMonitor((int)NumberMonitorScheme::find()->select('bet_state')->where(['id' => $noAttemptSchemeId])->scalar()
         === NumberMonitorScheme::BET_STATE_ACTIVE
     && (int)NumberMonitorScheme::find()->select('bet_step')->where(['id' => $noAttemptSchemeId])->scalar() === 1,

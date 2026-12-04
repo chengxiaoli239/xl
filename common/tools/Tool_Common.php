@@ -5,6 +5,7 @@ class Tool_Common
 
 	const PREKEY = "CC2_PAY_";
         private static $_traceId = null;
+        private static $logOpenFailureReported = false;
 	/**
 	 * 生成支付号
 	 * 
@@ -580,15 +581,53 @@ class Tool_Common
         // 以下为日志示例：
         // 2014-03-04 15:35:12 [ERR] trace:25145 Model_Payment_AlipayApp::request 192.168.52.189 [查询失败] == pay_sn:XXX || pay_type:XXX || ...
 
-        try {
-            $fp = fopen($fullFile, "a");
-            flock($fp, LOCK_EX);
-            fwrite($fp, $str . "\r\n");
-            flock($fp, LOCK_UN);
-            fclose($fp);
-        }catch (\Exception $e){}
+        self::appendLogLine($fullFile, $str . "\r\n");
 
         return true;
+    }
+
+    /**
+     * Legacy file logging must never abort the business operation that emitted it.
+     */
+    private static function appendLogLine(string $fullFile, string $line): bool
+    {
+        $fp = false;
+        try {
+            $fp = @fopen($fullFile, 'a');
+            if (!is_resource($fp)) {
+                self::reportLogOpenFailure();
+                return false;
+            }
+            if (!@flock($fp, LOCK_EX)) {
+                self::reportLogOpenFailure();
+                return false;
+            }
+
+            if (@fwrite($fp, $line) === false) {
+                self::reportLogOpenFailure();
+                return false;
+            }
+
+            return true;
+        } catch (\Throwable $exception) {
+            self::reportLogOpenFailure();
+            return false;
+        } finally {
+            if (is_resource($fp)) {
+                @flock($fp, LOCK_UN);
+                fclose($fp);
+            }
+        }
+    }
+
+    private static function reportLogOpenFailure(): void
+    {
+        if (self::$logOpenFailureReported) {
+            return;
+        }
+
+        self::$logOpenFailureReported = true;
+        error_log('Tool_Common::log could not write its file log; business processing continues.');
     }
 
     public static function recordFile($dir='', $fileName='', $text=''){

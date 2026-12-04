@@ -1105,7 +1105,7 @@ class NumberMonitorService
             }
             if (!push_queue_monitor(\common\service\jobs\number_monitor\ProcessNumberMonitorBetDrawJob::class, [
                 'event_id' => (int)$event->id,
-                'business_id' => 'number-monitor-bet-draw-' . $event->id,
+                'business_id' => 'nmd-' . (int)$event->id,
             ])) {
                 NumberMonitorBetDrawEvent::updateAll([
                     'status' => NumberMonitorBetDrawEvent::STATUS_PENDING,
@@ -1174,7 +1174,10 @@ class NumberMonitorService
                     'step' => $step,
                     'amount' => (string)$ladder[$step],
                     'is_test' => (int)($settings['is_test'] ?? 1),
-                    'business_id' => 'nm-bet-' . $scheme->id . '-' . $scheme->bet_target_qihao,
+                    'business_id' => \common\service\jobs\number_monitor\PlaceNumberMonitorBetJob::buildBusinessId(
+                        (int)$scheme->id,
+                        (string)$scheme->bet_target_qihao
+                    ),
                 ])) {
                 Yii::$app->cache->set($lockKey, 1, self::PLACE_BET_QUEUE_LOCK_SECONDS);
                 $result['queued']++;

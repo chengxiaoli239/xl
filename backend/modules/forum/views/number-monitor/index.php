@@ -114,6 +114,10 @@ $stateJson = Json::htmlEncode($dashboard);
                         <button type="button" id="nm-mode-compact" aria-pressed="true">紧凑</button>
                         <button type="button" id="nm-mode-detail" aria-pressed="false">详细</button>
                     </div>
+                    <?php if ($ownerUid === $ownUid): ?>
+                        <button type="button" id="nm-alert-settings" class="nm-alert-settings-button" aria-pressed="false" title="设置遗漏声音提醒"><i class="fa fa-bell-o" aria-hidden="true"></i><span>声音提醒</span></button>
+                        <span id="nm-alert-status" class="nm-alert-status" role="status" aria-live="polite">声音提醒关闭</span>
+                    <?php endif; ?>
                     <button type="button" id="nm-fullscreen" class="nm-fullscreen-button" aria-label="全屏查看号码监控" title="全屏查看"><i class="fa fa-expand" aria-hidden="true"></i></button>
                     <span id="nm-sync-state" class="nm-sync-state">实时同步中</span>
                 </div>
@@ -336,6 +340,34 @@ $stateJson = Json::htmlEncode($dashboard);
             <iframe id="nm-batch-export-frame" title="号码批量过滤与导出"></iframe>
         </section>
     </div>
+    <?php if ($ownerUid === $ownUid): ?>
+        <div class="nm-alert-dialog" id="nm-alert-dialog" hidden>
+            <div class="nm-alert-backdrop" data-close-alert="1"></div>
+            <section class="nm-alert-panel" role="dialog" aria-modal="true" aria-labelledby="nm-alert-title" tabindex="-1">
+                <header class="nm-alert-header">
+                    <div class="nm-alert-icon"><i class="fa fa-bell" aria-hidden="true"></i></div>
+                    <div><h2 id="nm-alert-title">遗漏声音提醒</h2><p>仅在新期开奖处理完成后检查；同一期只提醒一次，不会影响监控或投注。</p></div>
+                    <button type="button" id="nm-alert-close" aria-label="关闭声音提醒设置"><i class="fa fa-times" aria-hidden="true"></i></button>
+                </header>
+                <div class="nm-alert-content">
+                    <label class="nm-alert-enable"><input type="checkbox" id="nm-alert-enabled"><span><strong>开启声音提醒</strong><small>默认关闭；每次打开页面后点击试听，激活浏览器声音</small></span></label>
+                    <div class="nm-alert-thresholds">
+                        <label><span>连续错达到</span><span><input type="number" id="nm-alert-misses" min="1" max="10000" step="1" value="3"><b>期</b></span></label>
+                        <label><span>同时至少</span><span><input type="number" id="nm-alert-min-count" min="1" max="10000" step="1" value="1"><b>套</b></span></label>
+                    </div>
+                    <div class="nm-alert-file-heading"><strong>哪些文件参与提醒</strong><small>每列可单独开关；暂停监控的文件不会触发</small></div>
+                    <div class="nm-alert-file-list" id="nm-alert-file-list"></div>
+                    <div id="nm-alert-feedback" class="nm-alert-feedback" role="status" aria-live="polite"></div>
+                </div>
+                <footer class="nm-alert-footer">
+                    <button type="button" id="nm-alert-test" class="nm-button nm-button-secondary"><i class="fa fa-volume-up" aria-hidden="true"></i> 试听并启用声音</button>
+                    <span></span>
+                    <button type="button" id="nm-alert-cancel" class="nm-button nm-button-secondary">取消</button>
+                    <button type="button" id="nm-alert-save" class="nm-button nm-button-primary">保存设置</button>
+                </footer>
+            </section>
+        </div>
+    <?php endif; ?>
 </section>
 
 <style>
@@ -791,9 +823,63 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-real-window{border-col
 html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-real-badge{color:#ffb8ae}
 @media(max-width:760px){.nm-execution-choice-grid{grid-template-columns:1fr}.nm-execution-choice{min-height:58px;padding:9px 11px}.nm-execution-choice>span{grid-template-columns:1fr;gap:3px}.nm-execution-choice small{font-size:10px}}
 @media(max-width:760px){.nm-config-filter-grid{grid-template-columns:minmax(0,1fr)}.nm-config-filter-mode{grid-template-columns:max-content max-content max-content;gap:5px}.nm-config-filter-actions,.nm-config-filter-positions{gap:5px}.nm-config-checkbox-option{gap:3px;font-size:10px}}
+.nm-alert-settings-button{display:inline-flex;align-items:center;gap:5px;height:29px;padding:0 9px;border:1px solid var(--xl-border,var(--nm-line));border-radius:6px;background:var(--xl-surface,var(--nm-paper));color:var(--xl-muted,var(--nm-muted));font-size:11px;cursor:pointer}
+.nm-alert-settings-button[aria-pressed="true"]{border-color:#e2ad57;background:#fff7e7;color:#98620c}
+.nm-alert-settings-button[aria-pressed="true"] .fa{color:#d49522}
+.nm-alert-status{max-width:220px;overflow:hidden;color:var(--xl-muted,var(--nm-muted));font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.nm-alert-status.active{color:#98620c;font-weight:650}
+.nm-file-actions button[data-action="alert-toggle"]{color:#87949b}
+.nm-file-actions button[data-action="alert-toggle"][aria-pressed="true"]{border-color:#e5c27c;background:#fff7e7;color:#a66b09}
+.nm-alert-dialog[hidden]{display:none!important}.nm-alert-dialog{position:fixed;inset:0;z-index:12010;display:grid;place-items:center;padding:18px}
+.nm-alert-backdrop{position:absolute;inset:0;background:rgba(11,22,37,.52);backdrop-filter:blur(4px)}
+.nm-alert-panel{position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:min(480px,100%);max-height:min(680px,calc(100dvh - 36px));overflow:hidden;border:1px solid var(--xl-border,var(--nm-line));border-radius:16px;background:var(--xl-surface,var(--nm-paper));box-shadow:0 24px 80px rgba(8,22,42,.28);color:var(--xl-text,var(--nm-ink));outline:none}
+.nm-alert-header{display:flex;align-items:center;gap:11px;padding:16px 18px;border-bottom:1px solid var(--xl-border,var(--nm-line));background:var(--xl-header,var(--nm-paper))}
+.nm-alert-icon{display:grid;flex:none;width:38px;height:38px;place-items:center;border-radius:12px;background:#fff4dc;color:#c08116;font-size:16px}
+.nm-alert-header>div:nth-child(2){flex:1;min-width:0}.nm-alert-header h2{margin:0;font-size:16px}.nm-alert-header p{margin:4px 0 0;color:var(--xl-muted,var(--nm-muted));font-size:10px;line-height:1.45}
+.nm-alert-header>button{display:grid;flex:none;width:30px;height:30px;place-items:center;border:1px solid var(--xl-border,var(--nm-line));border-radius:8px;background:var(--xl-surface,var(--nm-paper));color:var(--xl-muted,var(--nm-muted));cursor:pointer}
+.nm-alert-content{overflow:auto;padding:15px 18px}.nm-alert-enable{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--xl-border,var(--nm-line));border-radius:11px;background:var(--xl-page,var(--nm-ground));cursor:pointer}
+.nm-alert-enable input,.nm-alert-file-row input{width:17px;height:17px;accent-color:#d49522;cursor:pointer}.nm-alert-enable span{display:grid;gap:3px}.nm-alert-enable strong{font-size:12px}.nm-alert-enable small,.nm-alert-file-heading small{color:var(--xl-muted,var(--nm-muted));font-size:10px}
+.nm-alert-thresholds{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}.nm-alert-thresholds label{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border:1px solid var(--xl-border,var(--nm-line));border-radius:9px;font-size:11px}
+.nm-alert-thresholds label>span:last-child{display:flex;align-items:center;gap:4px;color:var(--xl-muted,var(--nm-muted))}.nm-alert-thresholds input{width:66px;height:30px;border:1px solid var(--xl-border,var(--nm-line));border-radius:6px;background:var(--xl-surface,var(--nm-paper));color:var(--xl-text,var(--nm-ink));text-align:center;font-size:13px}
+.nm-alert-file-heading{display:flex;justify-content:space-between;gap:9px;margin:17px 0 7px}.nm-alert-file-heading strong{font-size:11px}.nm-alert-file-list{display:grid;gap:5px}
+.nm-alert-file-row{display:flex;align-items:center;gap:8px;min-width:0;padding:7px 9px;border:1px solid var(--xl-border,var(--nm-line));border-radius:8px;color:var(--xl-text,var(--nm-ink));font-size:11px;cursor:pointer}
+.nm-alert-file-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nm-alert-file-empty{padding:12px;border:1px dashed var(--xl-border,var(--nm-line));border-radius:8px;color:var(--xl-muted,var(--nm-muted));font-size:11px;text-align:center}
+.nm-alert-feedback{min-height:16px;margin-top:8px;color:var(--xl-muted,var(--nm-muted));font-size:10px}.nm-alert-feedback.error{color:#b43636}.nm-alert-feedback.success{color:#167a61}
+.nm-alert-footer{display:flex;align-items:center;gap:7px;padding:11px 14px;border-top:1px solid var(--xl-border,var(--nm-line));background:var(--xl-header,var(--nm-paper))}.nm-alert-footer>span{flex:1}.nm-alert-footer .nm-button{height:34px;padding:0 10px;font-size:10px}.nm-alert-footer #nm-alert-test{display:inline-flex;align-items:center;gap:5px}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-alert-settings-button[aria-pressed="true"],html[data-xl-theme="dark"] body.xl-admin-shell .nm-file-actions button[data-action="alert-toggle"][aria-pressed="true"]{border-color:#80663a;background:#3a3021;color:#f0c56e}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-alert-icon{background:#3a3021;color:#f0c56e}
+@media(max-width:760px){.nm-alert-settings-button{width:29px;justify-content:center;padding:0}.nm-alert-settings-button span{display:none}.nm-alert-status{max-width:110px;font-size:9px}.nm-alert-dialog{align-items:end;padding:0}.nm-alert-panel{width:100%;max-height:min(82dvh,680px);border-radius:18px 18px 0 0;border-bottom:0}.nm-alert-header{padding:12px 14px}.nm-alert-content{padding:12px}.nm-alert-footer{padding:9px 10px calc(9px + env(safe-area-inset-bottom))}.nm-alert-footer #nm-alert-test{flex:1}.nm-alert-footer>span{display:none}.nm-alert-footer .nm-button{white-space:nowrap}}
 </style>
 
 <script>
+// SOUND_ALERT_HELPERS_START
+function numberMonitorSoundAlertMatches(files, misses, fileEnabled) {
+    var matches = [];
+    (files || []).forEach(function (file) {
+        var fileId = String(file.id);
+        if (Number(file.status) !== 1
+            || (Object.prototype.hasOwnProperty.call(fileEnabled || {}, fileId) && fileEnabled[fileId] === false)) return;
+        var count = (file.schemes || []).filter(function (scheme) {
+            return Number(scheme.current_status) === 2 && Number(scheme.streak_count || 0) >= Number(misses);
+        }).length;
+        if (count) matches.push({name:file.name, count:count});
+    });
+    return {count:matches.reduce(function (total, item) { return total + item.count; }, 0), files:matches};
+}
+
+function numberMonitorSoundAlertReady(state, enabled, ownerCanEdit, lastAlertedQihao) {
+    var latest = state && state.draws && state.draws[0];
+    var qihao = latest ? String(latest.qihao || '') : '';
+    return !!ownerCanEdit && !!enabled && !!qihao
+        && Number(state.latest_draw_id || 0) > 0
+        && Number(state.processed_draw_id || 0) >= Number(state.latest_draw_id || 0)
+        && String(lastAlertedQihao || '') !== qihao;
+}
+
+function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
+    return Number(minimumCount) > 0 && Number(matchCount) >= Number(minimumCount);
+}
+// SOUND_ALERT_HELPERS_END
 (function () {
     var root = document.getElementById('number-monitor');
     document.documentElement.classList.add('nm-page-shell');
@@ -861,6 +947,164 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-real-badge{color:#ffb8
     try { displayMode = localStorage.getItem('number-monitor-display-mode') === 'detail' ? 'detail' : 'compact'; } catch (error) {}
     var colorMode = 'green-red';
     try { colorMode = localStorage.getItem('number-monitor-color-mode') === 'red-black' ? 'red-black' : 'green-red'; } catch (error) {}
+    var alertStorageKey = 'number-monitor-sound-alert:' + ownUid + ':' + lotteryType;
+    var alertSettings = {enabled:false, misses:3, minCount:1, fileEnabled:{}, lastAlertedQihao:''};
+    try {
+        var savedAlertSettings = JSON.parse(localStorage.getItem(alertStorageKey) || 'null');
+        if (savedAlertSettings && typeof savedAlertSettings === 'object') {
+            alertSettings.enabled = savedAlertSettings.enabled === true;
+            alertSettings.misses = Math.max(1, Math.min(10000, parseInt(savedAlertSettings.misses, 10) || 3));
+            alertSettings.minCount = Math.max(1, Math.min(10000, parseInt(savedAlertSettings.minCount, 10) || 1));
+            alertSettings.fileEnabled = savedAlertSettings.fileEnabled && typeof savedAlertSettings.fileEnabled === 'object' ? savedAlertSettings.fileEnabled : {};
+            alertSettings.lastAlertedQihao = String(savedAlertSettings.lastAlertedQihao || '');
+        }
+    } catch (error) {}
+    var alertAudioContext = null;
+    var alertDialogPreviousFocus = null;
+    var alertAudioBlockedQihao = '';
+
+    function persistAlertSettings() {
+        try { localStorage.setItem(alertStorageKey, JSON.stringify(alertSettings)); } catch (error) {}
+    }
+
+    function fileAlertEnabled(fileId) {
+        var key = String(fileId);
+        return !Object.prototype.hasOwnProperty.call(alertSettings.fileEnabled, key) || alertSettings.fileEnabled[key] !== false;
+    }
+
+    function renderAlertSettings() {
+        var toggle = document.getElementById('nm-alert-settings');
+        var status = document.getElementById('nm-alert-status');
+        if (!toggle || !status) return;
+        toggle.setAttribute('aria-pressed', alertSettings.enabled ? 'true' : 'false');
+        toggle.title = alertSettings.enabled ? '声音提醒已开启，点击调整设置' : '声音提醒已关闭，点击设置';
+        status.classList.toggle('active', alertSettings.enabled);
+        if (!status.dataset.notice) {
+            status.textContent = alertSettings.enabled
+                ? '已开 · 错' + alertSettings.misses + '期 · 至少' + alertSettings.minCount + '套'
+                : '声音提醒关闭';
+        }
+        var fileList = document.getElementById('nm-alert-file-list');
+        if (!fileList) return;
+        var alertDialog = document.getElementById('nm-alert-dialog');
+        if (alertDialog && !alertDialog.hidden) return;
+        var files = (state.files || []).filter(function (file) { return Number(file.uid || ownUid) === ownUid; });
+        fileList.innerHTML = files.length ? files.map(function (file) {
+            var enabled = fileAlertEnabled(file.id);
+            return '<label class="nm-alert-file-row"><input type="checkbox" data-alert-file-id="' + Number(file.id) + '"' + (enabled ? ' checked' : '') + '><span title="' + escapeHtml(file.name) + '">' + escapeHtml(file.name) + (Number(file.status) === 1 ? '' : ' · 已暂停') + '</span></label>';
+        }).join('') : '<div class="nm-alert-file-empty">当前没有监控文件</div>';
+    }
+
+    function countAlertMatches() {
+        return numberMonitorSoundAlertMatches(state.files || [], alertSettings.misses, alertSettings.fileEnabled);
+    }
+
+    function playAlertTone(testTone) {
+        var AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return Promise.reject(new Error('当前浏览器不支持声音提醒'));
+        try {
+            if (!alertAudioContext) alertAudioContext = new AudioContextClass();
+        } catch (error) {
+            return Promise.reject(new Error('无法启动浏览器声音，请检查设备音频设置'));
+        }
+        return alertAudioContext.resume().then(function () {
+            var startAt = alertAudioContext.currentTime + 0.02;
+            var tones = testTone ? [660, 880, 990] : [740, 980];
+            tones.forEach(function (frequency, index) {
+                var start = startAt + index * (testTone ? 0.13 : 0.18);
+                var oscillator = alertAudioContext.createOscillator();
+                var gain = alertAudioContext.createGain();
+                oscillator.type = 'sine';
+                oscillator.frequency.value = frequency;
+                gain.gain.setValueAtTime(0.0001, start);
+                gain.gain.exponentialRampToValueAtTime(0.16, start + 0.025);
+                gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.11);
+                oscillator.connect(gain);
+                gain.connect(alertAudioContext.destination);
+                oscillator.start(start);
+                oscillator.stop(start + 0.12);
+            });
+        });
+    }
+
+    function evaluateSoundAlert() {
+        var latest = state.draws && state.draws[0];
+        var qihao = latest ? String(latest.qihao || '') : '';
+        if (!numberMonitorSoundAlertReady(state, alertSettings.enabled, canEdit, alertSettings.lastAlertedQihao)
+            || alertSettings.lastAlertedQihao === qihao
+            || alertAudioBlockedQihao === qihao) return;
+        var match = countAlertMatches();
+        if (!numberMonitorSoundAlertThresholdReached(match.count, alertSettings.minCount)) return;
+        var fileSummary = match.files.map(function (file) { return file.name + ' ' + file.count + '套'; }).join('、');
+        var status = document.getElementById('nm-alert-status');
+        if (status) {
+            status.dataset.notice = '1';
+            status.textContent = '提醒：' + match.count + '套 · ' + fileSummary;
+            status.title = '第' + qihao + '期达到遗漏提醒条件：' + fileSummary;
+        }
+        playAlertTone(false).then(function () {
+            alertSettings.lastAlertedQihao = qihao;
+            alertAudioBlockedQihao = '';
+            persistAlertSettings();
+        }).catch(function () {
+            alertAudioBlockedQihao = qihao;
+            if (status) status.textContent = '达到提醒条件 · 点击试听启用声音';
+        });
+    }
+
+    function openAlertSettings() {
+        var dialog = document.getElementById('nm-alert-dialog');
+        if (!dialog || !canEdit) return;
+        alertDialogPreviousFocus = document.activeElement;
+        document.getElementById('nm-alert-enabled').checked = alertSettings.enabled;
+        document.getElementById('nm-alert-misses').value = alertSettings.misses;
+        document.getElementById('nm-alert-min-count').value = alertSettings.minCount;
+        document.getElementById('nm-alert-feedback').textContent = alertSettings.enabled
+            ? '设置仅保存在此浏览器；每次打开页面后请试听一次，激活本次浏览器会话的声音。'
+            : '提醒默认关闭。先选择遗漏条件和参与提醒的文件，再试听并保存。';
+        renderAlertSettings();
+        dialog.hidden = false;
+        document.body.classList.add('nm-dialog-open');
+        dialog.querySelector('.nm-alert-panel').focus();
+    }
+
+    function closeAlertSettings() {
+        var dialog = document.getElementById('nm-alert-dialog');
+        if (!dialog) return;
+        dialog.hidden = true;
+        document.body.classList.remove('nm-dialog-open');
+        if (alertDialogPreviousFocus && document.contains(alertDialogPreviousFocus)) alertDialogPreviousFocus.focus();
+    }
+
+    function saveAlertSettings() {
+        var misses = Number(document.getElementById('nm-alert-misses').value);
+        var minCount = Number(document.getElementById('nm-alert-min-count').value);
+        var feedbackNode = document.getElementById('nm-alert-feedback');
+        if (!Number.isInteger(misses) || misses < 1 || misses > 10000
+            || !Number.isInteger(minCount) || minCount < 1 || minCount > 10000) {
+            feedbackNode.textContent = '遗漏期数和方案数量请填写 1 到 10,000 的整数';
+            feedbackNode.className = 'nm-alert-feedback error';
+            return;
+        }
+        var previousMisses = alertSettings.misses;
+        alertSettings.enabled = document.getElementById('nm-alert-enabled').checked;
+        alertSettings.misses = misses;
+        alertSettings.minCount = minCount;
+        alertSettings.fileEnabled = {};
+        document.querySelectorAll('#nm-alert-file-list input[data-alert-file-id]').forEach(function (input) {
+            alertSettings.fileEnabled[String(input.dataset.alertFileId)] = input.checked;
+        });
+        if (misses !== previousMisses) alertSettings.lastAlertedQihao = '';
+        persistAlertSettings();
+        var status = document.getElementById('nm-alert-status');
+        if (status) delete status.dataset.notice;
+        renderAlertSettings();
+        feedbackNode.className = 'nm-alert-feedback success';
+        feedbackNode.textContent = alertSettings.enabled
+            ? '已保存。达到条件后每期提醒一次；关闭本页或关闭提醒即可停止声音。'
+            : '声音提醒已关闭。';
+        if (alertSettings.enabled) evaluateSoundAlert();
+    }
 
     function escapeHtml(value) {
         return String(value == null ? '' : value).replace(/[&<>"']/g, function (char) {
@@ -1774,11 +2018,12 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-real-badge{color:#ffb8
                 }).join('');
                 return '<section class="nm-file-column ' + (Number(file.status) === 1 ? '' : 'paused') + '" data-file-id="' + Number(file.id) + '">' +
                     '<header class="nm-file-top"><div class="nm-file-title"><span class="nm-file-mark"><i class="fa fa-file-text-o" aria-hidden="true"></i></span><strong title="' + escapeHtml(file.name) + '">' + escapeHtml(file.name) + '</strong></div><div class="nm-file-meta"><small>' + schemes.length + '套</small><span class="nm-file-period" title="' + escapeHtml(period.full) + '">' + escapeHtml(period.short) + '</span></div>' +
-                    (canEdit ? '<div class="nm-file-actions"><button type="button" data-action="toggle" data-id="' + Number(file.id) + '" data-active="' + (Number(file.status) === 1 ? '0' : '1') + '" aria-label="' + (Number(file.status) === 1 ? '暂停' : '继续') + '监控文件 ' + escapeHtml(file.name) + '" title="' + (Number(file.status) === 1 ? '暂停' : '继续') + '"><i class="fa ' + (Number(file.status) === 1 ? 'fa-pause' : 'fa-play') + '" aria-hidden="true"></i><span class="nm-file-action-label">' + (Number(file.status) === 1 ? '暂停' : '继续') + '</span></button><button type="button" data-action="clear" data-id="' + Number(file.id) + '" aria-label="清除监控文件 ' + escapeHtml(file.name) + '" title="清除"><i class="fa fa-trash-o" aria-hidden="true"></i><span class="nm-file-action-label">清除</span></button></div>' : '') + '</header>' +
+                    (canEdit ? '<div class="nm-file-actions"><button type="button" data-action="toggle" data-id="' + Number(file.id) + '" data-active="' + (Number(file.status) === 1 ? '0' : '1') + '" aria-label="' + (Number(file.status) === 1 ? '暂停' : '继续') + '监控文件 ' + escapeHtml(file.name) + '" title="' + (Number(file.status) === 1 ? '暂停' : '继续') + '"><i class="fa ' + (Number(file.status) === 1 ? 'fa-pause' : 'fa-play') + '" aria-hidden="true"></i><span class="nm-file-action-label">' + (Number(file.status) === 1 ? '暂停' : '继续') + '</span></button><button type="button" data-action="alert-toggle" data-id="' + Number(file.id) + '" aria-pressed="' + (fileAlertEnabled(file.id) ? 'true' : 'false') + '" aria-label="' + (fileAlertEnabled(file.id) ? '关闭' : '开启') + '遗漏声音提醒：' + escapeHtml(file.name) + '" title="' + (fileAlertEnabled(file.id) ? '此文件参与声音提醒' : '此文件不参与声音提醒') + '"><i class="fa ' + (fileAlertEnabled(file.id) ? 'fa-bell' : 'fa-bell-o') + '" aria-hidden="true"></i></button><button type="button" data-action="clear" data-id="' + Number(file.id) + '" aria-label="清除监控文件 ' + escapeHtml(file.name) + '" title="清除"><i class="fa fa-trash-o" aria-hidden="true"></i><span class="nm-file-action-label">清除</span></button></div>' : '') + '</header>' +
                     (Number(file.status) === 1 ? '' : '<div class="nm-file-paused">已暂停监控</div>') +
                     '<div class="nm-scheme-list">' + cards + '</div></section>';
             }).join('');
         }
+        renderAlertSettings();
         if (!canEdit) {
             board.querySelectorAll('.nm-scheme-view').forEach(function (button) {
                 button.title = button.title.replace('；右键可删除', '');
@@ -1837,6 +2082,7 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-real-badge{color:#ffb8
                 state = body.dashboard;
                 if (Number(state.server_now)) clockOffsetMs = Number(state.server_now) * 1000 - Date.now();
                 renderBoard();
+                evaluateSoundAlert();
                 var files = state.files || [];
                 var hasActiveFile = files.some(function (file) { return Number(file.status) === 1; }) ||
                     (isSuperAdmin && ownerUid === 0 && (state.owners || []).some(function (owner) { return Number(owner.active_file_count) > 0; }));
@@ -2118,6 +2364,17 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-real-badge{color:#ffb8
         if (action === 'view') { openScheme(button.dataset.id, button); return; }
         if (action === 'history') { openHistory(button.dataset.id, button); return; }
         if (!canEdit) return;
+        if (action === 'alert-toggle') {
+            var alertFileKey = String(Number(button.dataset.id));
+            alertSettings.fileEnabled[alertFileKey] = !fileAlertEnabled(alertFileKey);
+            persistAlertSettings();
+            button.setAttribute('aria-pressed', alertSettings.fileEnabled[alertFileKey] ? 'true' : 'false');
+            button.setAttribute('aria-label', (alertSettings.fileEnabled[alertFileKey] ? '关闭' : '开启') + '遗漏声音提醒');
+            button.title = alertSettings.fileEnabled[alertFileKey] ? '此文件参与声音提醒' : '此文件不参与声音提醒';
+            button.querySelector('i').className = 'fa ' + (alertSettings.fileEnabled[alertFileKey] ? 'fa-bell' : 'fa-bell-o');
+            renderAlertSettings();
+            return;
+        }
         var form = new FormData();
         form.append('id', button.dataset.id);
         if (action === 'toggle') {
@@ -2188,6 +2445,32 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-real-badge{color:#ffb8
     document.getElementById('nm-color-red-black').addEventListener('click', function () { setColorMode('red-black'); });
     document.getElementById('nm-color-green-red').addEventListener('click', function () { setColorMode('green-red'); });
     document.getElementById('nm-fullscreen').addEventListener('click', toggleFullscreen);
+    var alertSettingsButton = document.getElementById('nm-alert-settings');
+    var alertDialog = document.getElementById('nm-alert-dialog');
+    if (alertSettingsButton && alertDialog && canEdit) {
+        alertSettingsButton.addEventListener('click', openAlertSettings);
+        document.getElementById('nm-alert-close').addEventListener('click', closeAlertSettings);
+        document.getElementById('nm-alert-cancel').addEventListener('click', closeAlertSettings);
+        document.getElementById('nm-alert-save').addEventListener('click', saveAlertSettings);
+        alertDialog.addEventListener('click', function (event) {
+            if (event.target.dataset.closeAlert) closeAlertSettings();
+        });
+        document.getElementById('nm-alert-test').addEventListener('click', function () {
+            var feedbackNode = document.getElementById('nm-alert-feedback');
+            feedbackNode.className = 'nm-alert-feedback';
+            feedbackNode.textContent = '正在播放测试声音…';
+            playAlertTone(true).then(function () {
+                document.getElementById('nm-alert-enabled').checked = true;
+                alertAudioBlockedQihao = '';
+                feedbackNode.className = 'nm-alert-feedback success';
+                feedbackNode.textContent = '声音正常。点击“保存设置”后启用提醒。';
+                evaluateSoundAlert();
+            }).catch(function (error) {
+                feedbackNode.className = 'nm-alert-feedback error';
+                feedbackNode.textContent = error.message || '无法播放声音，请检查浏览器权限和设备音量';
+            });
+        });
+    }
     var retentionSaveButton = document.getElementById('nm-save-history-retention');
     if (retentionSaveButton) {
         retentionSaveButton.addEventListener('click', function () {
@@ -2223,6 +2506,7 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-real-badge{color:#ffb8
     document.addEventListener('keydown', function (event) {
         if (event.key !== 'Escape') return;
         if (batchExportDialog && !batchExportDialog.hidden) { closeBatchExport(); return; }
+        if (alertDialog && !alertDialog.hidden) { closeAlertSettings(); return; }
         if (!importConfigDialog.hidden) { closeImportConfig(); return; }
         if (!schemeMenu.hidden) { hideSchemeMenu(); return; }
         if (!schemeDialog.hidden) closeScheme();

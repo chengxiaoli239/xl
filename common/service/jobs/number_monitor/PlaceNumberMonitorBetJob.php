@@ -23,6 +23,16 @@ class PlaceNumberMonitorBetJob extends CommonJob
         return self::$name;
     }
 
+    public static function buildBusinessId(int $schemeId, string $qihao, string $phase = '', int $retry = 0): string
+    {
+        $businessId = 'nm-' . substr(hash('sha256', $schemeId . ':' . trim($qihao)), 0, 20);
+        if ($phase !== '') {
+            $businessId .= '-' . substr($phase, 0, 1) . max(0, $retry);
+        }
+
+        return $businessId;
+    }
+
     public function exec($params)
     {
         $schemeId = (int)($params['scheme_id'] ?? 0);
@@ -47,7 +57,7 @@ class PlaceNumberMonitorBetJob extends CommonJob
             if ($retry < self::MAX_DATA_RETRIES) {
                 $params['data_retry'] = $retry + 1;
                 $params['queue_delay_time'] = self::DATA_RETRY_SECONDS;
-                $params['business_id'] = 'number-monitor-bet-' . $schemeId . '-' . $qihao . '-period-' . ($retry + 1);
+                $params['business_id'] = self::buildBusinessId($schemeId, $qihao, 'period', $retry + 1);
                 if (!push_queue_monitor(self::class, $params)) {
                     throw new \RuntimeException('号码监控投注等待开放期再次入列失败');
                 }
@@ -76,7 +86,7 @@ class PlaceNumberMonitorBetJob extends CommonJob
                 if ($budgetRetry < 3) {
                     $params['budget_retry'] = $budgetRetry + 1;
                     $params['queue_delay_time'] = 1;
-                    $params['business_id'] = 'number-monitor-bet-' . $schemeId . '-' . $qihao . '-budget-retry-' . ($budgetRetry + 1);
+                    $params['business_id'] = self::buildBusinessId($schemeId, $qihao, 'budget', $budgetRetry + 1);
                     if (!push_queue_monitor(self::class, $params)) {
                         throw new \RuntimeException('号码监控投注预算锁重试入列失败');
                     }
@@ -101,7 +111,7 @@ class PlaceNumberMonitorBetJob extends CommonJob
             if ($retry < self::MAX_DATA_RETRIES) {
                 $params['data_retry'] = $retry + 1;
                 $params['queue_delay_time'] = self::DATA_RETRY_SECONDS;
-                $params['business_id'] = 'number-monitor-bet-' . $schemeId . '-' . $qihao . '-confirm-' . ($retry + 1);
+                $params['business_id'] = self::buildBusinessId($schemeId, $qihao, 'confirm', $retry + 1);
                 if (!push_queue_monitor(self::class, $params)) {
                     throw new \RuntimeException('号码监控投注开放期确认再次入列失败');
                 }
