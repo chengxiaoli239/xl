@@ -52,12 +52,12 @@ trap 'unlink "$SMOKE/by-ec2.log" 2>/dev/null || true; unlink "$SMOKE/by-www.log"
 # narrow shared access on this disposable test directory before testing children.
 setfacl -m u:www:rwx,u:ec2-user:rwx,d:u:www:rwx,d:u:ec2-user:rwx "$SMOKE"
 sudo -u ec2-user mkdir "$SMOKE/by-ec2"
-sudo -u www sh -c 'printf "web\n" > "$1/by-ec2.log"; printf "web\n" >> "$1/app.log"' sh "$SMOKE/by-ec2"
+sudo -u www sh -c 'printf "web\n" > "$1/by-ec2.log"; printf "web\n" > "$1/by-ec2/app.log"' sh "$SMOKE"
 sudo -u ec2-user sh -c 'printf "worker\n" >> "$1/by-ec2.log"; printf "worker\n" >> "$1/by-ec2/app.log"' sh "$SMOKE"
 sudo -u www test "$(wc -l < "$SMOKE/by-ec2.log")" -eq 2
 sudo -u ec2-user mkdir "$SMOKE/by-www"
 sudo -u ec2-user sh -c 'printf "worker\n" > "$1/by-www.log"; printf "worker\n" >> "$1/by-www/app.log"' sh "$SMOKE"
-sudo -u www sh -c 'printf "web\n" >> "$1/by-www.log"; printf "web\n" >> "$1/app.log"' sh "$SMOKE/by-www"
+sudo -u www sh -c 'printf "web\n" >> "$1/by-www.log"; printf "web\n" >> "$1/by-www/app.log"' sh "$SMOKE"
 sudo -u ec2-user test "$(wc -l < "$SMOKE/by-www.log")" -eq 2
 echo "ACL shared-write smoke test passed; backup=$BACKUP"
 changed=0
