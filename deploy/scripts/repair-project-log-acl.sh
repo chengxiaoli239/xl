@@ -2,14 +2,23 @@
 set -euo pipefail
 
 LOG_ROOT=/www/log/lottery_xl
-BACKUP_ROOT=/home/ec2-user/backups
+ACL_BACKUP_DIR=/var/lib/lottery-xl-log-acl
 
 if [[ "${1:-}" == "--restore" ]]; then
-  [[ $# -eq 2 && "$2" == "$BACKUP_ROOT"/lottery-xl-log-acl-*.getfacl.gz ]] || {
-    echo "Usage: sudo $0 --restore /home/ec2-user/backups/lottery-xl-log-acl-TIMESTAMP.getfacl.gz" >&2
+  [[ $# -eq 2 && "$2" == "$ACL_BACKUP_DIR"/lottery-xl-log-acl-*.getfacl.gz ]] || {
+    echo "Usage: sudo $0 --restore /var/lib/lottery-xl-log-acl/lottery-xl-log-acl-TIMESTAMP.getfacl.gz" >&2
     exit 2
   }
-  [[ -r "$2" ]] || { echo "ACL backup is not readable" >&2; exit 2; }
+  [[ -f "$2" && ! -L "$2" && -r "$2" ]] || { echo "ACL backup is not a readable regular file" >&2; exit 2; }
+  [[ "$(stat -c '%U:%G:%a' "$2")" == "root:root:600" ]] || { echo "ACL backup ownership or mode is unsafe" >&2; exit 2; }
+  gzip -dc "$2" | awk -v root="$LOG_ROOT" '
+    /^# file: / {
+      path = substr($0, 9)
+      if (path != root && index(path, root "/") != 1) exit 1
+      seen = 1
+    }
+    END { if (!seen) exit 1 }
+  ' || { echo "ACL backup contains paths outside $LOG_ROOT" >&2; exit 2; }
   gzip -dc "$2" | setfacl --restore=-
   exit 0
 fi
@@ -23,12 +32,13 @@ id ec2-user >/dev/null
 command -v setfacl >/dev/null
 command -v getfacl >/dev/null
 [[ -d "$LOG_ROOT" ]]
-if [[ ! -d "$BACKUP_ROOT" ]]; then
-  install -d -o ec2-user -g ec2-user -m 0700 "$BACKUP_ROOT"
-fi
-BACKUP="$BACKUP_ROOT/lottery-xl-log-acl-$(date +%Y%m%d-%H%M%S).getfacl.gz"
+install -d -o root -g root -m 0700 "$ACL_BACKUP_DIR"
+chmod 0700 "$ACL_BACKUP_DIR"
+chown root:root "$ACL_BACKUP_DIR"
+BACKUP="$ACL_BACKUP_DIR/lottery-xl-log-acl-$(date +%Y%m%d-%H%M%S).getfacl.gz"
 getfacl -Rp "$LOG_ROOT" | gzip -c > "$BACKUP"
 chmod 0600 "$BACKUP"
+chown root:root "$BACKUP"
 changed=0
 restore_on_error() {
   code=$?

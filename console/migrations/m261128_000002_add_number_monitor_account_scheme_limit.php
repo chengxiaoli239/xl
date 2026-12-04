@@ -20,10 +20,8 @@ class m261128_000002_add_number_monitor_account_scheme_limit extends Migration
 
     public function down()
     {
-        $table = $this->db->schema->getTableSchema('{{%number_monitor_user_settings}}', true);
-        if ($table !== null && isset($table->columns['max_scheme_count'])) {
-            $this->dropColumn('{{%number_monitor_user_settings}}', 'max_scheme_count');
-        }
+        // Account limits may have been configured after deployment. Keep the
+        // additive column so a code rollback cannot erase customer settings.
         return true;
     }
 }

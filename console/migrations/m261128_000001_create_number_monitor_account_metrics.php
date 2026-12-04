@@ -64,9 +64,8 @@ class m261128_000001_create_number_monitor_account_metrics extends Migration
 
     public function down()
     {
-        if ($this->db->getTableSchema('{{%number_monitor_account_metrics}}', true) !== null) {
-            $this->dropTable('{{%number_monitor_account_metrics}}');
-        }
+        // Performance rows are useful diagnostics; preserve them on code rollback.
+        // The table is additive and old application versions safely ignore it.
         return true;
     }
 }

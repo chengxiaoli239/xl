@@ -116,6 +116,15 @@ checkMonitor(Yii::$app->db->getTableSchema('{{%number_monitor_account_metrics}}'
     'account metric migration must apply and retry safely without a DDL transaction');
 checkMonitor(isset(Yii::$app->db->getTableSchema('{{%number_monitor_user_settings}}', true)->columns['max_scheme_count']),
     'account scheme limit migration must apply and retry safely without a DDL transaction');
+$db->createCommand()->insert('{{%number_monitor_account_metrics}}', [
+    'uid' => 9124, 'lottery_type' => 8, 'monitor_scheme_count' => 1, 'updated_at' => time(),
+])->execute();
+(new m261128_000001_create_number_monitor_account_metrics())->down();
+(new m261128_000002_add_number_monitor_account_scheme_limit())->down();
+checkMonitor((int)(new Query())->select('monitor_scheme_count')->from('{{%number_monitor_account_metrics}}')
+        ->where(['uid' => 9124, 'lottery_type' => 8])->scalar() === 1
+    && isset(Yii::$app->db->getTableSchema('{{%number_monitor_user_settings}}', true)->columns['max_scheme_count']),
+    'rolling back additive monitor migrations must preserve metrics and customer limit settings');
 $db->createCommand()->createTable('{{%data_deal_status}}', [
     'id' => 'INT NOT NULL AUTO_INCREMENT PRIMARY KEY',
     'lottery_type' => 'SMALLINT NOT NULL',
