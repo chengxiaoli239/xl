@@ -24,7 +24,11 @@ SOURCE_ROOT="${LOTTERY_XL_SOURCE_ROOT:-$ROOT}"
 [[ "$EXPECTED_CURRENT" =~ ^[a-z0-9][a-z0-9-]{2,79}$ ]] || { echo "Invalid expected current release" >&2; exit 2; }
 [[ -f "$MANIFEST" ]] || { echo "Manifest not found" >&2; exit 2; }
 
-mapfile -t FILES < <(sed '/^[[:space:]]*\(#.*\)\?$/d' "$MANIFEST")
+FILES=()
+while IFS= read -r path || [[ -n "$path" ]]; do
+  [[ "$path" =~ ^[[:space:]]*(#.*)?$ ]] && continue
+  FILES+=("$path")
+done < "$MANIFEST"
 (( ${#FILES[@]} > 0 )) || { echo "Manifest is empty" >&2; exit 2; }
 for path in "${FILES[@]}"; do
   [[ "$path" != /* && "$path" != *..* && "$path" =~ ^[A-Za-z0-9._/-]+$ ]] || {
