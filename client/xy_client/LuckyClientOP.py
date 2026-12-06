@@ -17,7 +17,10 @@ from xy_client.services.tools.account_runtime import (
     chrome_launch_arguments,
 )
 from xy_client.services.tools.ChromePathDetector import resolve_chrome_path
-from xy_client.services.ui.client_theme import apply_main_window_theme
+from xy_client.services.ui.client_theme import (
+    apply_main_window_theme,
+    refresh_local_betting_controls,
+)
 
 # 第三方库导入
 import requests
@@ -3797,17 +3800,17 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         self.statusbar.showMessage('下注请求设置已保存', 5000)
 
     def _refreshLocalBettingAction(self):
-        if not hasattr(self, 'local_betting_action'):
-            return
-        if self.local_betting_enabled:
-            self.local_betting_action.setText('下注位置：本地电脑')
-            self.local_betting_action.setEnabled(False)
-        else:
-            self.local_betting_action.setText('切换到本地电脑下注')
-            self.local_betting_action.setEnabled(True)
+        pending = bool(getattr(self, '_local_betting_switch_pending', False))
+        refresh_local_betting_controls(
+            self,
+            local_enabled=bool(self.local_betting_enabled),
+            pending=pending,
+        )
 
     def _showAccountStatus(self, message=''):
         location = '本地电脑' if self.local_betting_enabled else '云服务器'
+        if hasattr(self, 'workbenchStatusLabel'):
+            self.workbenchStatusLabel.setText('下注位置 · ' + location)
         text = f"当前账号：{self.account_display_name} | 下注位置：{location}"
         if message:
             text += ' | ' + message
@@ -3838,8 +3841,8 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
         if answer != QMessageBox.Yes:
             return
 
-        self.local_betting_action.setEnabled(False)
-        self.local_betting_action.setText('正在切换...')
+        self._local_betting_switch_pending = True
+        self._refreshLocalBettingAction()
         self._showAccountStatus('正在更新后台开关')
 
         def update_server():
@@ -3856,12 +3859,14 @@ class MainWindow(QtWidgets.QMainWindow, Ui_MainWindow):
 
     def _finishLocalBettingUpdate(self, success, message, data):
         if not success:
+            self._local_betting_switch_pending = False
             self._refreshLocalBettingAction()
             self._showAccountStatus('切换失败')
             QMessageBox.critical(self, '切换失败', message)
             return
 
         account = (data or {}).get('account') or {}
+        self._local_betting_switch_pending = False
         self.local_betting_enabled = True
         os.environ['LUCKY5_IS_LOCAL_BET'] = '1'
         os.environ['LUCKY5_IS_AUTO_LOGIN'] = '0'
