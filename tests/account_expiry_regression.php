@@ -9,6 +9,7 @@ require dirname(__DIR__) . '/common/config/bootstrap.php';
 use backend\service\AccountExpiryService;
 use backend\service\UserService;
 use backend\models\LoginForm;
+use console\modules\user\controllers\IndexController;
 use common\models\AdminModel;
 use common\service\jobs\user\UserExpireTimeOperateJob;
 
@@ -111,5 +112,20 @@ checkExpiry(AccountExpiryService::expireDueAccounts(1, 500)['closed'] === 0
 checkExpiry(UserExpireTimeOperateJob::handle(['user_id' => 86]) === 0
     && AdminModel::findByUsername('renewed') !== null,
     'delayed job disabled a renewed account');
+
+$db->createCommand()->insert('{{%admin}}', [
+    'id' => 94, 'username' => 'cron-expired', 'user_type' => 1, 'status' => 10,
+])->execute();
+$db->createCommand()->insert('{{%tz_systems_users}}', [
+    'id' => 112, 'uid' => 94, 'status' => 1, 'expire_time' => 100,
+])->execute();
+$module = new yii\base\Module('user', $app);
+$controller = new IndexController('index', $module);
+ob_start();
+$controller->actionExpireAccounts();
+$expiryOutput = ob_get_clean();
+checkExpiry(strpos($expiryOutput, 'Closed 1 expired account(s)') !== false
+    && (int)$db->createCommand('SELECT status FROM lt_tz_systems_users WHERE id = 112')->queryScalar() === 0,
+    'scheduled account expiry action must report completion without calling an unavailable stdout() method');
 
 echo "account_expiry_regression: OK\n";

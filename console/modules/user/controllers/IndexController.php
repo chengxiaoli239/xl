@@ -32,10 +32,8 @@ class IndexController extends Controller
     {
         $result = AccountExpiryService::expireDueAccounts();
         if ($result['closed'] > 0 || $result['disabled'] > 0) {
-            $this->stdout(
-                'Closed ' . $result['closed'] . ' expired account(s); disabled '
-                . $result['disabled'] . " backend login(s).\n"
-            );
+            echo 'Closed ' . $result['closed'] . ' expired account(s); disabled '
+                . $result['disabled'] . " backend login(s).\n";
         }
 
         return ExitCode::OK;
