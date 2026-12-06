@@ -215,6 +215,12 @@ $stateJson = Json::htmlEncode($dashboard);
                             <i class="fa fa-check-circle nm-config-mode-check" aria-hidden="true"></i>
                         </label>
                     </div>
+                    <div id="nm-monitor-sound-fields" class="nm-monitor-sound-fields">
+                        <label class="nm-monitor-sound-enable"><input id="nm-monitor-alert-enabled" type="checkbox"><span>仅监控声音提醒</span></label>
+                        <label class="nm-monitor-sound-threshold"><span>连续错达到</span><input id="nm-monitor-alert-misses" type="number" min="1" max="10000" step="1" value="3"><b>期后提示</b></label>
+                        <button type="button" id="nm-monitor-alert-test" class="nm-sound-test-button"><i class="fa fa-volume-up" aria-hidden="true"></i>试听</button>
+                        <small id="nm-monitor-alert-feedback" role="status" aria-live="polite">仅监控和遗漏投注分别按各自条件提醒，不会改变投注设置。</small>
+                    </div>
                 </section>
 
                 <div id="nm-bet-config-fields" class="nm-bet-config-fields" hidden>
@@ -226,6 +232,12 @@ $stateJson = Json::htmlEncode($dashboard);
                         <div class="nm-config-trigger-controls">
                             <label class="nm-config-check nm-config-continue"><input id="nm-bet-continue-after-ladder" type="checkbox"><span><strong>梯度走完仍未中时继续投注</strong><small>默认关闭，走完后暂停投注，监控继续</small></span></label>
                             <label class="nm-config-field nm-config-misses-field"><span>连续错满</span><span class="nm-config-input-wrap"><input id="nm-bet-trigger-misses" type="number" min="1" max="10000" step="1" value="1" inputmode="numeric"><b>期后启投</b></span></label>
+                        </div>
+                        <div class="nm-bet-sound-controls">
+                            <label class="nm-bet-sound-follow"><input id="nm-bet-sound-follow-trigger" type="checkbox" checked><span>声音提醒跟随启投遗漏</span></label>
+                            <label class="nm-bet-sound-threshold"><span>独立提醒</span><input id="nm-bet-sound-misses" type="number" min="1" max="10000" step="1" value="1" inputmode="numeric" disabled><b>期</b></label>
+                            <button type="button" id="nm-bet-alert-test" class="nm-sound-test-button"><i class="fa fa-volume-up" aria-hidden="true"></i>试听</button>
+                            <small id="nm-bet-alert-feedback" role="status" aria-live="polite">默认遗漏投注与启投期数相同；可取消勾选，单独设置声音提示期数。</small>
                         </div>
                         <label class="nm-config-field nm-config-ladder-field"><span>每期金额梯度</span><input id="nm-bet-ladder" type="text" inputmode="decimal" value="0.1-0.2-0.3" autocomplete="off" aria-describedby="nm-bet-ladder-help"><small id="nm-bet-ladder-help">用英文横杠分隔，每个号码每期金额</small></label>
                         <div id="nm-bet-ladder-preview" class="nm-bet-ladder-preview" aria-live="polite"></div>
@@ -346,15 +358,16 @@ $stateJson = Json::htmlEncode($dashboard);
             <section class="nm-alert-panel" role="dialog" aria-modal="true" aria-labelledby="nm-alert-title" tabindex="-1">
                 <header class="nm-alert-header">
                     <div class="nm-alert-icon"><i class="fa fa-bell" aria-hidden="true"></i></div>
-                    <div><h2 id="nm-alert-title">遗漏声音提醒</h2><p>仅在新期开奖处理完成后检查；同一期只提醒一次，不会影响监控或投注。</p></div>
+                <div><h2 id="nm-alert-title">遗漏声音提醒</h2><p>仅监控期数在此设置；遗漏投注期数单独保存在每套投注方案。</p></div>
                     <button type="button" id="nm-alert-close" aria-label="关闭声音提醒设置"><i class="fa fa-times" aria-hidden="true"></i></button>
                 </header>
                 <div class="nm-alert-content">
                     <label class="nm-alert-enable"><input type="checkbox" id="nm-alert-enabled"><span><strong>开启声音提醒</strong><small>默认关闭；每次打开页面后点击试听，激活浏览器声音</small></span></label>
                     <div class="nm-alert-thresholds">
-                        <label><span>连续错达到</span><span><input type="number" id="nm-alert-misses" min="1" max="10000" step="1" value="3"><b>期</b></span></label>
+                        <label><span>仅监控错达到</span><span><input type="number" id="nm-alert-monitor-misses" min="1" max="10000" step="1" value="3"><b>期</b></span></label>
                         <label><span>同时至少</span><span><input type="number" id="nm-alert-min-count" min="1" max="10000" step="1" value="1"><b>套</b></span></label>
                     </div>
+                    <p class="nm-alert-bet-note">遗漏投注的提示期数在每套投注设置中单独配置，默认跟随“连续错满”启投期数。</p>
                     <div class="nm-alert-file-heading"><strong>哪些文件参与提醒</strong><small>每列可单独开关；暂停监控的文件不会触发</small></div>
                     <div class="nm-alert-file-list" id="nm-alert-file-list"></div>
                     <div id="nm-alert-feedback" class="nm-alert-feedback" role="status" aria-live="polite"></div>
@@ -840,6 +853,7 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-real-badge{color:#ffb8
 .nm-alert-content{overflow:auto;padding:15px 18px}.nm-alert-enable{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--xl-border,var(--nm-line));border-radius:11px;background:var(--xl-page,var(--nm-ground));cursor:pointer}
 .nm-alert-enable input,.nm-alert-file-row input{width:17px;height:17px;accent-color:#d49522;cursor:pointer}.nm-alert-enable span{display:grid;gap:3px}.nm-alert-enable strong{font-size:12px}.nm-alert-enable small,.nm-alert-file-heading small{color:var(--xl-muted,var(--nm-muted));font-size:10px}
 .nm-alert-thresholds{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}.nm-alert-thresholds label{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border:1px solid var(--xl-border,var(--nm-line));border-radius:9px;font-size:11px}
+.nm-alert-bet-note{margin:8px 0 0;color:var(--xl-muted,var(--nm-muted));font-size:10px;line-height:1.45}
 .nm-alert-thresholds label>span:last-child{display:flex;align-items:center;gap:4px;color:var(--xl-muted,var(--nm-muted))}.nm-alert-thresholds input{width:66px;height:30px;border:1px solid var(--xl-border,var(--nm-line));border-radius:6px;background:var(--xl-surface,var(--nm-paper));color:var(--xl-text,var(--nm-ink));text-align:center;font-size:13px}
 .nm-alert-file-heading{display:flex;justify-content:space-between;gap:9px;margin:17px 0 7px}.nm-alert-file-heading strong{font-size:11px}.nm-alert-file-list{display:grid;gap:5px}
 .nm-alert-file-row{display:flex;align-items:center;gap:8px;min-width:0;padding:7px 9px;border:1px solid var(--xl-border,var(--nm-line));border-radius:8px;color:var(--xl-text,var(--nm-ink));font-size:11px;cursor:pointer}
@@ -849,22 +863,48 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-real-badge{color:#ffb8
 html[data-xl-theme="dark"] body.xl-admin-shell .nm-alert-settings-button[aria-pressed="true"],html[data-xl-theme="dark"] body.xl-admin-shell .nm-file-actions button[data-action="alert-toggle"][aria-pressed="true"]{border-color:#80663a;background:#3a3021;color:#f0c56e}
 html[data-xl-theme="dark"] body.xl-admin-shell .nm-alert-icon{background:#3a3021;color:#f0c56e}
 @media(max-width:760px){.nm-alert-settings-button{width:29px;justify-content:center;padding:0}.nm-alert-settings-button span{display:none}.nm-alert-status{max-width:110px;font-size:9px}.nm-alert-dialog{align-items:end;padding:0}.nm-alert-panel{width:100%;max-height:min(82dvh,680px);border-radius:18px 18px 0 0;border-bottom:0}.nm-alert-header{padding:12px 14px}.nm-alert-content{padding:12px}.nm-alert-footer{padding:9px 10px calc(9px + env(safe-area-inset-bottom))}.nm-alert-footer #nm-alert-test{flex:1}.nm-alert-footer>span{display:none}.nm-alert-footer .nm-button{white-space:nowrap}}
+.nm-monitor-sound-fields{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:10px;padding:9px 11px;border:1px solid var(--cfg-line);border-radius:11px;background:#f7f9fd}
+.nm-monitor-sound-fields[hidden]{display:none!important}.nm-monitor-sound-enable,.nm-bet-sound-follow{display:inline-flex;align-items:center;gap:6px;color:var(--cfg-ink);font-size:11px;font-weight:650;cursor:pointer}
+.nm-monitor-sound-enable input,.nm-bet-sound-follow input{width:15px;height:15px;accent-color:#315efb}
+.nm-monitor-sound-threshold,.nm-bet-sound-threshold{display:inline-flex;align-items:center;gap:5px;color:var(--cfg-muted);font-size:11px}
+.nm-monitor-sound-threshold input,.nm-bet-sound-threshold input{width:58px;height:31px;padding:0 5px;border:1px solid var(--cfg-line);border-radius:8px;background:#fff;color:var(--cfg-ink);text-align:center}
+.nm-monitor-sound-fields>small,.nm-bet-sound-controls>small{flex-basis:100%;color:var(--cfg-muted);font-size:10px;line-height:1.4}
+.nm-sound-test-button{display:inline-flex;align-items:center;gap:5px;min-height:31px;padding:0 9px;border:1px solid #d5e1fa;border-radius:8px;background:#fff;color:#315efb;font-size:10px;font-weight:700;cursor:pointer}
+.nm-sound-test-button:hover{background:#edf3ff}.nm-bet-sound-controls{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin:11px 0;padding:9px 11px;border:1px solid var(--cfg-line);border-radius:11px;background:#f7f9fd}
+.nm-bet-sound-threshold input:disabled{opacity:.5;background:#edf0f5}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-monitor-sound-fields,html[data-xl-theme="dark"] body.xl-admin-shell .nm-bet-sound-controls{border-color:#34445b;background:#1c2939}
+html[data-xl-theme="dark"] body.xl-admin-shell .nm-monitor-sound-threshold input,html[data-xl-theme="dark"] body.xl-admin-shell .nm-bet-sound-threshold input,html[data-xl-theme="dark"] body.xl-admin-shell .nm-sound-test-button{border-color:#43536a;background:#202e40;color:#aac1ff}
+@media(max-width:760px){.nm-monitor-sound-fields,.nm-bet-sound-controls{gap:8px;padding:8px}.nm-monitor-sound-fields>small,.nm-bet-sound-controls>small{font-size:9px}}
 </style>
 
 <script>
 // SOUND_ALERT_HELPERS_START
-function numberMonitorSoundAlertMatches(files, misses, fileEnabled) {
+function numberMonitorSoundAlertMatches(files, monitorMisses, fileEnabled) {
     var matches = [];
     (files || []).forEach(function (file) {
         var fileId = String(file.id);
         if (Number(file.status) !== 1
             || (Object.prototype.hasOwnProperty.call(fileEnabled || {}, fileId) && fileEnabled[fileId] === false)) return;
-        var count = (file.schemes || []).filter(function (scheme) {
-            return Number(scheme.current_status) === 2 && Number(scheme.streak_count || 0) >= Number(misses);
-        }).length;
-        if (count) matches.push({name:file.name, count:count});
+        var monitorCount = 0;
+        var betCount = 0;
+        (file.schemes || []).forEach(function (scheme) {
+            if (Number(scheme.current_status) !== 2) return;
+            var threshold = Number(scheme.bet_mode) === 1
+                ? Number(scheme.bet_sound_misses || scheme.bet_trigger_misses || monitorMisses)
+                : Number(monitorMisses);
+            if (Number(scheme.streak_count || 0) < threshold) return;
+            if (Number(scheme.bet_mode) === 1) betCount++;
+            else monitorCount++;
+        });
+        var count = monitorCount + betCount;
+        if (count) matches.push({name:file.name, count:count, monitor_count:monitorCount, bet_count:betCount});
     });
-    return {count:matches.reduce(function (total, item) { return total + item.count; }, 0), files:matches};
+    return {
+        count:matches.reduce(function (total, item) { return total + item.count; }, 0),
+        monitor_count:matches.reduce(function (total, item) { return total + item.monitor_count; }, 0),
+        bet_count:matches.reduce(function (total, item) { return total + item.bet_count; }, 0),
+        files:matches
+    };
 }
 
 function numberMonitorSoundAlertReady(state, enabled, ownerCanEdit, lastAlertedQihao) {
@@ -948,12 +988,13 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
     var colorMode = 'green-red';
     try { colorMode = localStorage.getItem('number-monitor-color-mode') === 'red-black' ? 'red-black' : 'green-red'; } catch (error) {}
     var alertStorageKey = 'number-monitor-sound-alert:' + ownUid + ':' + lotteryType;
-    var alertSettings = {enabled:false, misses:3, minCount:1, fileEnabled:{}, lastAlertedQihao:''};
+    var alertSettings = {enabled:false, monitorMisses:3, minCount:1, fileEnabled:{}, lastAlertedQihao:''};
     try {
         var savedAlertSettings = JSON.parse(localStorage.getItem(alertStorageKey) || 'null');
         if (savedAlertSettings && typeof savedAlertSettings === 'object') {
             alertSettings.enabled = savedAlertSettings.enabled === true;
-            alertSettings.misses = Math.max(1, Math.min(10000, parseInt(savedAlertSettings.misses, 10) || 3));
+            alertSettings.monitorMisses = Math.max(1, Math.min(10000,
+                parseInt(savedAlertSettings.monitorMisses || savedAlertSettings.misses, 10) || 3));
             alertSettings.minCount = Math.max(1, Math.min(10000, parseInt(savedAlertSettings.minCount, 10) || 1));
             alertSettings.fileEnabled = savedAlertSettings.fileEnabled && typeof savedAlertSettings.fileEnabled === 'object' ? savedAlertSettings.fileEnabled : {};
             alertSettings.lastAlertedQihao = String(savedAlertSettings.lastAlertedQihao || '');
@@ -972,6 +1013,59 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
         return !Object.prototype.hasOwnProperty.call(alertSettings.fileEnabled, key) || alertSettings.fileEnabled[key] !== false;
     }
 
+    function setAlertFeedback(elementId, message, stateName) {
+        var feedback = document.getElementById(elementId);
+        if (!feedback) return;
+        feedback.textContent = message;
+        feedback.classList.toggle('error', stateName === 'error');
+        feedback.classList.toggle('success', stateName === 'success');
+    }
+
+    function playSoundTest(elementId) {
+        setAlertFeedback(elementId, '正在播放测试声音…', '');
+        return playAlertTone(true).then(function () {
+            alertSettings.enabled = true;
+            alertAudioBlockedQihao = '';
+            persistAlertSettings();
+            var monitorEnabledInput = document.getElementById('nm-monitor-alert-enabled');
+            if (monitorEnabledInput) monitorEnabledInput.checked = true;
+            var modalEnabledInput = document.getElementById('nm-alert-enabled');
+            if (modalEnabledInput) modalEnabledInput.checked = true;
+            renderAlertSettings();
+            setAlertFeedback(elementId, '试听成功，已开启。', 'success');
+            evaluateSoundAlert();
+            return true;
+        }).catch(function (error) {
+            setAlertFeedback(elementId, error.message || '未能播放，请检查浏览器声音权限和设备音量。', 'error');
+            return false;
+        });
+    }
+
+    function syncMonitorSoundFields() {
+        var enabled = document.getElementById('nm-monitor-alert-enabled');
+        var misses = document.getElementById('nm-monitor-alert-misses');
+        if (enabled) enabled.checked = alertSettings.enabled;
+        if (misses) misses.value = alertSettings.monitorMisses;
+    }
+
+    function saveMonitorSoundSettings(settings) {
+        var changed = alertSettings.monitorMisses !== Number(settings.monitor_sound_misses)
+            || alertSettings.enabled !== (settings.monitor_sound_enabled === true);
+        alertSettings.enabled = settings.monitor_sound_enabled === true;
+        alertSettings.monitorMisses = Number(settings.monitor_sound_misses);
+        if (changed) alertSettings.lastAlertedQihao = '';
+        persistAlertSettings();
+        renderAlertSettings();
+    }
+
+    function syncBetSoundControls() {
+        var follow = document.getElementById('nm-bet-sound-follow-trigger');
+        var misses = document.getElementById('nm-bet-sound-misses');
+        if (!follow || !misses) return;
+        misses.disabled = follow.checked;
+        if (follow.checked) misses.value = document.getElementById('nm-bet-trigger-misses').value || '1';
+    }
+
     function renderAlertSettings() {
         var toggle = document.getElementById('nm-alert-settings');
         var status = document.getElementById('nm-alert-status');
@@ -981,7 +1075,7 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
         status.classList.toggle('active', alertSettings.enabled);
         if (!status.dataset.notice) {
             status.textContent = alertSettings.enabled
-                ? '已开 · 错' + alertSettings.misses + '期 · 至少' + alertSettings.minCount + '套'
+                ? '已开 · 监控错' + alertSettings.monitorMisses + '期 · 投注按方案 · 至少' + alertSettings.minCount + '套'
                 : '声音提醒关闭';
         }
         var fileList = document.getElementById('nm-alert-file-list');
@@ -996,7 +1090,7 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
     }
 
     function countAlertMatches() {
-        return numberMonitorSoundAlertMatches(state.files || [], alertSettings.misses, alertSettings.fileEnabled);
+        return numberMonitorSoundAlertMatches(state.files || [], alertSettings.monitorMisses, alertSettings.fileEnabled);
     }
 
     function playAlertTone(testTone) {
@@ -1017,7 +1111,7 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
                 oscillator.type = 'sine';
                 oscillator.frequency.value = frequency;
                 gain.gain.setValueAtTime(0.0001, start);
-                gain.gain.exponentialRampToValueAtTime(0.16, start + 0.025);
+                gain.gain.exponentialRampToValueAtTime(0.32, start + 0.025);
                 gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.11);
                 oscillator.connect(gain);
                 gain.connect(alertAudioContext.destination);
@@ -1035,12 +1129,17 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
             || alertAudioBlockedQihao === qihao) return;
         var match = countAlertMatches();
         if (!numberMonitorSoundAlertThresholdReached(match.count, alertSettings.minCount)) return;
-        var fileSummary = match.files.map(function (file) { return file.name + ' ' + file.count + '套'; }).join('、');
+        var fileSummary = match.files.map(function (file) {
+            var modes = [];
+            if (file.monitor_count) modes.push('监控' + file.monitor_count);
+            if (file.bet_count) modes.push('投注' + file.bet_count);
+            return file.name + ' ' + modes.join('+') + '套';
+        }).join('、');
         var status = document.getElementById('nm-alert-status');
         if (status) {
             status.dataset.notice = '1';
-            status.textContent = '提醒：' + match.count + '套 · ' + fileSummary;
-            status.title = '第' + qihao + '期达到遗漏提醒条件：' + fileSummary;
+            status.textContent = '提醒：监控' + match.monitor_count + ' · 投注' + match.bet_count + ' · ' + fileSummary;
+            status.title = '第' + qihao + '期开奖达到遗漏提醒条件：' + fileSummary;
         }
         playAlertTone(false).then(function () {
             alertSettings.lastAlertedQihao = qihao;
@@ -1057,11 +1156,11 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
         if (!dialog || !canEdit) return;
         alertDialogPreviousFocus = document.activeElement;
         document.getElementById('nm-alert-enabled').checked = alertSettings.enabled;
-        document.getElementById('nm-alert-misses').value = alertSettings.misses;
+        document.getElementById('nm-alert-monitor-misses').value = alertSettings.monitorMisses;
         document.getElementById('nm-alert-min-count').value = alertSettings.minCount;
         document.getElementById('nm-alert-feedback').textContent = alertSettings.enabled
-            ? '设置仅保存在此浏览器；每次打开页面后请试听一次，激活本次浏览器会话的声音。'
-            : '提醒默认关闭。先选择遗漏条件和参与提醒的文件，再试听并保存。';
+            ? '仅监控遗漏期数保存在此浏览器；遗漏投注的声音期数保存在每套方案。'
+            : '声音提醒当前关闭。试听成功后会在此浏览器开启提醒。';
         renderAlertSettings();
         dialog.hidden = false;
         document.body.classList.add('nm-dialog-open');
@@ -1077,7 +1176,7 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
     }
 
     function saveAlertSettings() {
-        var misses = Number(document.getElementById('nm-alert-misses').value);
+        var misses = Number(document.getElementById('nm-alert-monitor-misses').value);
         var minCount = Number(document.getElementById('nm-alert-min-count').value);
         var feedbackNode = document.getElementById('nm-alert-feedback');
         if (!Number.isInteger(misses) || misses < 1 || misses > 10000
@@ -1086,9 +1185,9 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
             feedbackNode.className = 'nm-alert-feedback error';
             return;
         }
-        var previousMisses = alertSettings.misses;
+        var previousMisses = alertSettings.monitorMisses;
         alertSettings.enabled = document.getElementById('nm-alert-enabled').checked;
-        alertSettings.misses = misses;
+        alertSettings.monitorMisses = misses;
         alertSettings.minCount = minCount;
         alertSettings.fileEnabled = {};
         document.querySelectorAll('#nm-alert-file-list input[data-alert-file-id]').forEach(function (input) {
@@ -1098,10 +1197,11 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
         persistAlertSettings();
         var status = document.getElementById('nm-alert-status');
         if (status) delete status.dataset.notice;
+        syncMonitorSoundFields();
         renderAlertSettings();
         feedbackNode.className = 'nm-alert-feedback success';
         feedbackNode.textContent = alertSettings.enabled
-            ? '已保存。达到条件后每期提醒一次；关闭本页或关闭提醒即可停止声音。'
+            ? '已保存。仅监控按本页期数提示；遗漏投注按每套方案中的提醒期数提示。'
             : '声音提醒已关闭。';
         if (alertSettings.enabled) evaluateSoundAlert();
     }
@@ -1445,7 +1545,9 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
         document.querySelectorAll('.nm-config-mode-card').forEach(function (card) {
             card.classList.toggle('selected', card.dataset.modeCard === mode);
         });
+        document.getElementById('nm-monitor-sound-fields').hidden = mode !== 'monitor';
         document.getElementById('nm-bet-config-fields').hidden = mode !== 'bet';
+        syncBetSoundControls();
         document.getElementById('nm-import-config-submit').innerHTML = editingBetScheme
             ? '<i class="fa fa-save" aria-hidden="true"></i>保存修改'
             : (mode === 'bet'
@@ -1494,9 +1596,15 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
         editingBetScheme = null;
         document.getElementById('nm-bet-history-section').hidden = true;
         document.querySelector('.nm-config-mode-section').hidden = false;
+        setSelectedRadio('nm-import-mode', 'monitor');
         document.getElementById('nm-import-config-eyebrow').textContent = '监控方案设置';
         document.getElementById('nm-import-config-title').textContent = '导入配置';
         document.querySelector('input[name="nm-bet-is-test"][value="1"]').checked = true;
+        document.getElementById('nm-bet-sound-follow-trigger').checked = true;
+        document.getElementById('nm-bet-sound-misses').value = document.getElementById('nm-bet-trigger-misses').value || '1';
+        setAlertFeedback('nm-monitor-alert-feedback', '', '');
+        setAlertFeedback('nm-bet-alert-feedback', '默认遗漏投注与启投期数相同；可取消勾选，单独设置声音提示期数。', '');
+        syncMonitorSoundFields();
         var sourceName = selectedFolderFiles.length ? selectedFolderName + ' · ' + selectedFolderFiles.length + ' 个文件' : selectedFile.name;
         document.getElementById('nm-import-config-summary').textContent = sourceName + ' · ' + count + ' 套方案 · ' + formatCount(importedPatternCount()) + ' 组号码';
         document.getElementById('nm-import-config-feedback').textContent = '';
@@ -1527,6 +1635,12 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
         setSelectedRadio('nm-bet-is-test', String(Number(settings.is_test) === 1 ? 1 : 0));
         setSelectedRadio('nm-bet-direct', String(Number(settings.bet_direct) || 1));
         document.getElementById('nm-bet-trigger-misses').value = settings.trigger_misses || 1;
+        var soundFollowsTrigger = settings.sound_misses_follow_trigger == null
+            ? Number(settings.sound_misses || settings.trigger_misses || 1) === Number(settings.trigger_misses || 1)
+            : Number(settings.sound_misses_follow_trigger) === 1;
+        document.getElementById('nm-bet-sound-follow-trigger').checked = soundFollowsTrigger;
+        document.getElementById('nm-bet-sound-misses').value = settings.sound_misses || settings.trigger_misses || 1;
+        syncBetSoundControls();
         document.getElementById('nm-bet-ladder').value = (settings.ladder || []).map(function (amount) {
             var value = Number(amount);
             return Number.isFinite(value) ? value.toFixed(1).replace(/\.0$/, '') : String(amount);
@@ -1639,12 +1753,28 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
 
     function readImportSettings() {
         var mode = getImportMode();
-        if (mode === 'monitor') return {mode:'monitor'};
+        if (mode === 'monitor') {
+            var monitorMisses = Number(document.getElementById('nm-monitor-alert-misses').value);
+            if (!Number.isInteger(monitorMisses) || monitorMisses < 1 || monitorMisses > 10000) {
+                throw new Error('仅监控声音提示期数须为 1 到 10,000 的整数');
+            }
+            return {
+                mode:'monitor',
+                monitor_sound_enabled:document.getElementById('nm-monitor-alert-enabled').checked,
+                monitor_sound_misses:monitorMisses
+            };
+        }
         var ladder = parseBetLadder();
         if (ladder.error) throw new Error(ladder.error);
         var triggerMisses = Number(document.getElementById('nm-bet-trigger-misses').value);
         if (!Number.isInteger(triggerMisses) || triggerMisses < 1 || triggerMisses > 10000) {
             throw new Error('连续错期数须为 1 到 10,000 的整数');
+        }
+        var soundMissesFollowTrigger = document.getElementById('nm-bet-sound-follow-trigger').checked;
+        var soundMisses = soundMissesFollowTrigger
+            ? triggerMisses : Number(document.getElementById('nm-bet-sound-misses').value);
+        if (!Number.isInteger(soundMisses) || soundMisses < 1 || soundMisses > 10000) {
+            throw new Error('遗漏投注声音提示期数须为 1 到 10,000 的整数');
         }
         var hasTwoDigitSchemes = editingBetScheme
             ? Number(editingBetScheme.fixed_count) === 2
@@ -1706,6 +1836,8 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
         return {
             mode:'bet',
             trigger_misses:triggerMisses,
+            sound_misses_follow_trigger:soundMissesFollowTrigger ? 1 : 0,
+            sound_misses:soundMisses,
             ladder:ladder.parts,
             continue_after_ladder:document.getElementById('nm-bet-continue-after-ladder').checked ? 1 : 0,
             is_test:isTest ? 1 : 0,
@@ -2277,6 +2409,7 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
                 form.append('bet_settings', JSON.stringify(importSettings));
                 form.append('source_identity', file.webkitRelativePath || file.name);
                 return request(root.dataset.createFolderUrl, form).then(function (body) {
+                    if (importSettings.mode === 'monitor') saveMonitorSoundSettings(importSettings);
                     imported++;
                     importedSchemes += Number(body.file.scheme_count || 0);
                     return nextFile();
@@ -2307,6 +2440,7 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
         var importForm = formForFile();
         importForm.append('bet_settings', JSON.stringify(importSettings));
         request(root.dataset.createUrl, importForm).then(function () {
+            if (importSettings.mode === 'monitor') saveMonitorSoundSettings(importSettings);
             selectedFile = null; selectedImportToken = ''; previewed = false; previewSchemes = []; input.value = '';
             document.getElementById('nm-preview-list').hidden = true;
             document.getElementById('nm-preview-list').innerHTML = '';
@@ -2340,6 +2474,14 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
     document.querySelectorAll('input[name="nm-bet-is-test"]').forEach(function (radio) {
         radio.addEventListener('change', updateRealWindowVisibility);
     });
+    document.getElementById('nm-bet-trigger-misses').addEventListener('input', syncBetSoundControls);
+    document.getElementById('nm-bet-sound-follow-trigger').addEventListener('change', syncBetSoundControls);
+    document.getElementById('nm-monitor-alert-test').addEventListener('click', function () {
+        playSoundTest('nm-monitor-alert-feedback');
+    });
+    document.getElementById('nm-bet-alert-test').addEventListener('click', function () {
+        playSoundTest('nm-bet-alert-feedback');
+    });
     document.getElementById('nm-bet-ladder').addEventListener('input', updateBetLadderPreview);
     document.getElementById('nm-filter-positions').addEventListener('input', function () {
         positionLimitsEdited = true;
@@ -2366,13 +2508,20 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
         if (!canEdit) return;
         if (action === 'alert-toggle') {
             var alertFileKey = String(Number(button.dataset.id));
-            alertSettings.fileEnabled[alertFileKey] = !fileAlertEnabled(alertFileKey);
+            var fileWasEnabled = fileAlertEnabled(alertFileKey);
+            var nextFileEnabled = alertSettings.enabled ? !fileWasEnabled : true;
+            alertSettings.fileEnabled[alertFileKey] = nextFileEnabled;
             persistAlertSettings();
-            button.setAttribute('aria-pressed', alertSettings.fileEnabled[alertFileKey] ? 'true' : 'false');
-            button.setAttribute('aria-label', (alertSettings.fileEnabled[alertFileKey] ? '关闭' : '开启') + '遗漏声音提醒');
-            button.title = alertSettings.fileEnabled[alertFileKey] ? '此文件参与声音提醒' : '此文件不参与声音提醒';
-            button.querySelector('i').className = 'fa ' + (alertSettings.fileEnabled[alertFileKey] ? 'fa-bell' : 'fa-bell-o');
+            button.setAttribute('aria-pressed', nextFileEnabled ? 'true' : 'false');
+            button.setAttribute('aria-label', (nextFileEnabled ? '关闭' : '开启') + '此文件的遗漏声音提醒；点击试听');
+            button.title = nextFileEnabled ? '此文件参与提醒；点击关闭并试听' : '此文件不参与提醒；点击开启并试听';
+            button.querySelector('i').className = 'fa ' + (nextFileEnabled ? 'fa-bell' : 'fa-bell-o');
             renderAlertSettings();
+            playSoundTest('nm-alert-status').then(function (played) {
+                setFeedback(played
+                    ? (nextFileEnabled ? '已试听并开启此文件声音提醒' : '已试听；此文件后续自动提醒已关闭')
+                    : '铃铛状态已更新，但试听失败，请检查浏览器声音权限和设备音量', played ? 'success' : 'error');
+            });
             return;
         }
         var form = new FormData();
@@ -2456,18 +2605,10 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
             if (event.target.dataset.closeAlert) closeAlertSettings();
         });
         document.getElementById('nm-alert-test').addEventListener('click', function () {
-            var feedbackNode = document.getElementById('nm-alert-feedback');
-            feedbackNode.className = 'nm-alert-feedback';
-            feedbackNode.textContent = '正在播放测试声音…';
-            playAlertTone(true).then(function () {
-                document.getElementById('nm-alert-enabled').checked = true;
-                alertAudioBlockedQihao = '';
-                feedbackNode.className = 'nm-alert-feedback success';
-                feedbackNode.textContent = '声音正常。点击“保存设置”后启用提醒。';
-                evaluateSoundAlert();
-            }).catch(function (error) {
-                feedbackNode.className = 'nm-alert-feedback error';
-                feedbackNode.textContent = error.message || '无法播放声音，请检查浏览器权限和设备音量';
+            playSoundTest('nm-alert-feedback').then(function (played) {
+                var feedbackNode = document.getElementById('nm-alert-feedback');
+                if (!played) return;
+                feedbackNode.textContent = '试听成功，声音提醒总开关已开启；检查遗漏期数和文件后点击保存。';
             });
         });
     }

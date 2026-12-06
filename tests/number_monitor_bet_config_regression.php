@@ -32,6 +32,34 @@ $bet = NumberMonitorBetConfig::normalize([
 ]);
 checkNumberMonitorBetConfig($bet['ladder'] === ['0.10', '0.20', '0.30'],
     'decimal ladder values must be normalized to cents');
+checkNumberMonitorBetConfig($bet['sound_misses_follow_trigger'] === 1
+    && $bet['sound_misses'] === 3,
+    'bet sound reminders must follow the trigger threshold by default');
+$independentSoundThreshold = NumberMonitorBetConfig::normalize([
+    'mode' => 'bet',
+    'trigger_misses' => 3,
+    'sound_misses_follow_trigger' => 0,
+    'sound_misses' => 5,
+    'ladder' => ['0.1'],
+], [['fixed_count' => 4]]);
+checkNumberMonitorBetConfig($independentSoundThreshold['trigger_misses'] === 3
+    && $independentSoundThreshold['sound_misses_follow_trigger'] === 0
+    && $independentSoundThreshold['sound_misses'] === 5,
+    'bet sound reminder threshold must be independently configurable');
+$invalidSoundThresholdRejected = false;
+try {
+    NumberMonitorBetConfig::normalize([
+        'mode' => 'bet',
+        'trigger_misses' => 3,
+        'sound_misses_follow_trigger' => 0,
+        'sound_misses' => 0,
+        'ladder' => ['0.1'],
+    ], [['fixed_count' => 4]]);
+} catch (InvalidArgumentException $exception) {
+    $invalidSoundThresholdRejected = strpos($exception->getMessage(), '声音提醒期数') !== false;
+}
+checkNumberMonitorBetConfig($invalidSoundThresholdRejected,
+    'an independent bet sound threshold outside the allowed range must be rejected');
 $typedLadder = NumberMonitorBetConfig::normalize([
     'mode' => 'bet',
     'ladder' => '0.1-0.2-0.3',

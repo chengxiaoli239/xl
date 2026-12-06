@@ -435,6 +435,9 @@ $GLOBALS['recoveryLatestDrawQihao'] = (string)$latestDraw['qihao'];
 $staleDraw = (new Query())->select(['id', 'qihao'])->from('{{%ssc_kj_data}}')
     ->where(['id' => $latestDrawId - 1, 'lottery_type' => 8])->one();
 checkMonitor($staleDraw, 'stale monitor draw fixture is missing');
+$settledDraw = (new Query())->select(['id', 'qihao'])->from('{{%ssc_kj_data}}')
+    ->where(['id' => $latestDrawId - 2, 'lottery_type' => 8])->one();
+checkMonitor($settledDraw, 'settlement regression draw fixture is missing');
 $db->createCommand()->batchInsert('{{%data_deal_status}}',
     ['lottery_type', 'qihao', 'next_qihao', 'opProfitsPlans_status', 'created_at', 'updated_at'], [
         [8, (string)$latestDraw['qihao'], (string)$latestDraw['qihao'], 2, time(), time()],
@@ -453,7 +456,10 @@ $betStateGroupId = (int)$db->getLastInsertID();
 $db->createCommand()->insert('{{%number_monitor_schemes}}', [
     'file_id' => $betStateFileId, 'bet_group_id' => $betStateGroupId, 'bet_plan_id' => null,
     'source_hash' => hash('sha256', 'bet-state-regression-scheme'), 'bet_mode' => 1,
-    'bet_config' => json_encode(['trigger_misses' => 2, 'ladder' => ['0.10'], 'is_test' => 1]),
+    'bet_config' => json_encode([
+        'trigger_misses' => 2, 'sound_misses_follow_trigger' => 0, 'sound_misses' => 5,
+        'ladder' => ['0.10'], 'is_test' => 1,
+    ]),
     'bet_state' => NumberMonitorScheme::BET_STATE_WAITING, 'bet_step' => 0,
     'bet_wait_until_streak' => 0, 'last_bet_draw_id' => 0,
     'uid' => 9010, 'lottery_type' => 8, 'line_no' => 1, 'title' => 'bet-state-regression',
@@ -463,6 +469,15 @@ $db->createCommand()->insert('{{%number_monitor_schemes}}', [
     'created_at' => time(), 'updated_at' => time(), 'bet_updated_at' => time(),
 ])->execute();
 $betStateSchemeId = (int)$db->getLastInsertID();
+$betDashboard = NumberMonitorService::dashboardData(9010, 8);
+$betDashboardScheme = null;
+foreach ($betDashboard['files'] as $dashboardFile) {
+    foreach ($dashboardFile['schemes'] as $dashboardScheme) {
+        if ((int)$dashboardScheme['id'] === $betStateSchemeId) $betDashboardScheme = $dashboardScheme;
+    }
+}
+checkMonitor((int)($betDashboardScheme['bet_sound_misses'] ?? 0) === 5,
+    'dashboard must expose the independent bet sound threshold to the browser alert evaluator');
 $db->createCommand()->insert('{{%number_monitor_schemes}}', [
     'file_id' => $betStateFileId, 'bet_group_id' => $betStateGroupId, 'bet_plan_id' => null,
     'source_hash' => hash('sha256', 'bet-state-no-attempt-regression'), 'bet_mode' => 1,
@@ -527,6 +542,13 @@ $staleEventId = (int)(new Query())->select('id')->from('{{%number_monitor_bet_dr
     ->where(['lottery_type' => 8, 'draw_id' => $latestDrawId - 1])->scalar();
 $currentEventId = (int)(new Query())->select('id')->from('{{%number_monitor_bet_draw_events}}')
     ->where(['lottery_type' => 8, 'draw_id' => $latestDrawId])->scalar();
+$db->createCommand()->insert('{{%number_monitor_bet_attempts}}', [
+    'uid' => 9010, 'lottery_type' => 8, 'scheme_id' => $betStateSchemeId,
+    'qihao' => (string)$settledDraw['qihao'], 'step' => 1, 'is_test' => 1,
+    'status' => \backend\models\NumberMonitorBetAttempt::STATUS_EXECUTED,
+    'planned_amount' => 0.10, 'code_count' => 1, 'created_at' => time(), 'updated_at' => time(),
+])->execute();
+$settledAttemptId = (int)$db->getLastInsertID();
 
 $profitStopSchemeIds = [];
 $profitStopGroupIds = [];
@@ -600,8 +622,10 @@ Yii::$app->cache->set(\common\service\cache\CacheKeyService::lotteryDealStatus(8
 checkMonitor(NumberMonitorService::processBetDrawEvent($staleEventId) === 0
     && (int)(new Query())->select('status')->from('{{%number_monitor_bet_draw_events}}')
         ->where(['id' => $staleEventId])->scalar() === 2
+    && (int)(new Query())->select('status')->from('{{%number_monitor_bet_attempts}}')
+        ->where(['id' => $settledAttemptId])->scalar() === \backend\models\NumberMonitorBetAttempt::STATUS_SETTLED
     && (int)NumberMonitorScheme::find()->select('last_bet_draw_id')->where(['id' => $betStateSchemeId])->scalar() === 0,
-    'stale bet draw events must be completed without replaying a bet-state transition');
+    'stale bet draw events must settle prior attempts without replaying a bet-state transition');
 checkMonitor(NumberMonitorService::processBetDrawEvent($currentEventId) === 10
     && (int)(new Query())->select('status')->from('{{%number_monitor_bet_draw_events}}')
         ->where(['id' => $currentEventId])->scalar() === 2

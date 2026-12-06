@@ -48,6 +48,14 @@ if (strpos($placementJob, "busy_reason'] ?? '') === 'period_budget_lock'") === f
     || strpos($monitorService, 'const PLACE_BET_LOCK_SECONDS = 120;') === false) {
     throw new RuntimeException('monitor bet lock contention must use bounded budget retries and scheduler recovery');
 }
+$lockRetryJob = new ReflectionClass(\common\service\jobs\number_monitor\PlaceNumberMonitorBetJob::class);
+$lockRetryCheck = $lockRetryJob->getMethod('isLockWaitTimeout');
+if (!$lockRetryCheck->invoke(null, new RuntimeException('SQLSTATE[HY000]: General error: 1205 Lock wait timeout exceeded; try restarting transaction'))
+    || $lockRetryCheck->invoke(null, new RuntimeException('connection lost'))
+    || strpos($placementJob, "LOCK_RETRY_SECONDS = 2") === false
+    || strpos($placementJob, "MAX_LOCK_RETRIES = 3") === false) {
+    throw new RuntimeException('only database lock-wait timeouts should use bounded delayed monitor-job retries');
+}
 $businessIdBuilder = new ReflectionMethod(
     \common\service\jobs\number_monitor\PlaceNumberMonitorBetJob::class,
     'buildBusinessId'

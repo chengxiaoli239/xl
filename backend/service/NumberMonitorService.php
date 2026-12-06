@@ -837,6 +837,9 @@ class NumberMonitorService
             $scheme['bet_is_test'] = $plan ? (int)$plan['is_test'] : 1;
             $settings = json_decode((string)($scheme['bet_config'] ?? ''), true);
             $ladder = is_array($settings) ? ($settings['ladder'] ?? []) : [];
+            $scheme['bet_sound_misses'] = (int)($settings['sound_misses']
+                ?? $settings['trigger_misses']
+                ?? 3);
             $targetStep = max(0, (int)$scheme['bet_step'] - 1);
             $hasCurrentStep = (int)$scheme['bet_mode'] === 1
                 && in_array((int)$scheme['bet_state'], [NumberMonitorScheme::BET_STATE_ACTIVE, NumberMonitorScheme::BET_STATE_PAUSED], true)
@@ -1206,6 +1209,7 @@ class NumberMonitorService
                 return 0;
             }
             if (self::completeIfSupersededBetDrawEvent($event)) {
+                self::settleCompletedBetAttemptsBeforeDraw($event);
                 return 0;
             }
             $earlierEventExists = NumberMonitorBetDrawEvent::find()->where([
@@ -1398,16 +1402,31 @@ class NumberMonitorService
 
     private static function settleCompletedBetAttemptsBeforeDraw(NumberMonitorBetDrawEvent $event): void
     {
-        NumberMonitorBetAttempt::updateAll([
-            'status' => NumberMonitorBetAttempt::STATUS_SETTLED,
-            'updated_at' => time(),
-        ], [
-            'AND',
-            ['=', 'lottery_type', (int)$event->lottery_type],
-            ['IN', 'qihao', (new Query())->select('qihao')->from(SscKjData::tableName())
-                ->where(['lottery_type' => (int)$event->lottery_type])->andWhere(['<', 'id', (int)$event->draw_id])],
-            ['IN', 'status', [NumberMonitorBetAttempt::STATUS_SIMULATED, NumberMonitorBetAttempt::STATUS_EXECUTED]],
-        ]);
+        $attemptIds = (new Query())->select(['a.id'])
+            ->distinct()
+            ->from(['a' => NumberMonitorBetAttempt::tableName()])
+            ->innerJoin(['d' => SscKjData::tableName()],
+                'd.lottery_type = a.lottery_type AND d.qihao = a.qihao')
+            ->where([
+                'a.lottery_type' => (int)$event->lottery_type,
+                'a.status' => [NumberMonitorBetAttempt::STATUS_SIMULATED, NumberMonitorBetAttempt::STATUS_EXECUTED],
+            ])
+            ->andWhere(['<', 'd.id', (int)$event->draw_id])
+            ->orderBy(['a.id' => SORT_ASC])
+            ->column();
+
+        // Keep the candidate read lock-free and update only small primary-key batches.
+        // A broad UPDATE with an IN subquery over every historical draw holds range locks
+        // on the attempts table and can block new attempt INSERTs for an entire period.
+        foreach (array_chunk(array_map('intval', $attemptIds), 200) as $attemptIdBatch) {
+            NumberMonitorBetAttempt::updateAll([
+                'status' => NumberMonitorBetAttempt::STATUS_SETTLED,
+                'updated_at' => time(),
+            ], [
+                'id' => $attemptIdBatch,
+                'status' => [NumberMonitorBetAttempt::STATUS_SIMULATED, NumberMonitorBetAttempt::STATUS_EXECUTED],
+            ]);
+        }
     }
 
     public static function syncBetTaskResult(int $taskId, ?int $serverQueueDurationMs = null): void

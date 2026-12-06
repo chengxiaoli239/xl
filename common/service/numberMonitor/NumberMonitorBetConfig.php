@@ -49,6 +49,15 @@ class NumberMonitorBetConfig
         }
 
         $triggerMisses = self::integerInRange($settings['trigger_misses'] ?? 1, 1, 10000, '连续错期数');
+        $soundMissesFollowTrigger = self::integerInRange(
+            $settings['sound_misses_follow_trigger'] ?? 1,
+            0,
+            1,
+            '声音提醒跟随启投期数'
+        );
+        $soundMisses = $soundMissesFollowTrigger
+            ? $triggerMisses
+            : self::integerInRange($settings['sound_misses'] ?? $triggerMisses, 1, 10000, '投注声音提醒期数');
         $ladder = self::normalizeLadder($settings['ladder'] ?? [], $schemes);
         $isTest = self::integerInRange($settings['is_test'] ?? 1, 0, 1, '执行模式');
         $betDirect = self::integerInRange($settings['bet_direct'] ?? 1, 1, 2, '投注方向');
@@ -69,6 +78,8 @@ class NumberMonitorBetConfig
         return [
             'mode' => self::MODE_BET,
             'trigger_misses' => $triggerMisses,
+            'sound_misses_follow_trigger' => $soundMissesFollowTrigger,
+            'sound_misses' => $soundMisses,
             'ladder' => $ladder,
             'continue_after_ladder' => !empty($settings['continue_after_ladder']) ? 1 : 0,
             'is_test' => $isTest,

@@ -9,6 +9,8 @@ class PlaceNumberMonitorBetJob extends CommonJob
 {
     const MAX_DATA_RETRIES = 30;
     const DATA_RETRY_SECONDS = 5;
+    const MAX_LOCK_RETRIES = 3;
+    const LOCK_RETRY_SECONDS = 2;
 
     public $retryCount = 3;
 
@@ -73,13 +75,30 @@ class PlaceNumberMonitorBetJob extends CommonJob
             return '未确认目标期号开放状态，本期跳过';
         }
 
-        $result = NumberMonitorService::placeBet(
-            $schemeId,
-            $qihao,
-            (int)($params['step'] ?? 0),
-            (string)($params['amount'] ?? ''),
-            (int)($params['is_test'] ?? 1)
-        );
+        try {
+            $result = NumberMonitorService::placeBet(
+                $schemeId,
+                $qihao,
+                (int)($params['step'] ?? 0),
+                (string)($params['amount'] ?? ''),
+                (int)($params['is_test'] ?? 1)
+            );
+        } catch (\Throwable $exception) {
+            if (!self::isLockWaitTimeout($exception)) {
+                throw $exception;
+            }
+            $lockRetry = (int)($params['lock_retry'] ?? 0);
+            if ($lockRetry >= self::MAX_LOCK_RETRIES) {
+                throw $exception;
+            }
+            $params['lock_retry'] = $lockRetry + 1;
+            $params['queue_delay_time'] = self::LOCK_RETRY_SECONDS;
+            $params['business_id'] = self::buildBusinessId($schemeId, $qihao, 'lock', $lockRetry + 1);
+            if (!push_queue_monitor(self::class, $params)) {
+                throw new \RuntimeException('号码监控投注遇到数据库锁等待超时，延迟重试入列失败', 0, $exception);
+            }
+            return '数据库锁等待超时，已延迟重试';
+        }
         if (($result['status'] ?? '') === 'busy') {
             if (($result['busy_reason'] ?? '') === 'period_budget_lock') {
                 $budgetRetry = (int)($params['budget_retry'] ?? 0);
@@ -126,5 +145,21 @@ class PlaceNumberMonitorBetJob extends CommonJob
             }
         }
         return $result['status'] ?? 'unknown';
+    }
+
+    public static function isLockWaitTimeout(\Throwable $exception): bool
+    {
+        for ($current = $exception; $current; $current = $current->getPrevious()) {
+            if (stripos($current->getMessage(), 'Lock wait timeout exceeded') !== false) {
+                return true;
+            }
+            if ($current instanceof \yii\db\Exception
+                && is_array($current->errorInfo)
+                && (int)($current->errorInfo[1] ?? 0) === 1205) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
