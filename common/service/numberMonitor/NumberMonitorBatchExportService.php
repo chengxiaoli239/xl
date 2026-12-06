@@ -17,6 +17,16 @@ class NumberMonitorBatchExportService
 {
     private static $universeCache = [];
 
+    public static function queueBusinessId(string $jobId): string
+    {
+        if (!self::validJobId($jobId)) {
+            throw new InvalidArgumentException('批量导出任务编号无效');
+        }
+
+        // queue_log.business_id is limited to 32 characters in the live schema.
+        return 'nmb-' . substr($jobId, 0, 28);
+    }
+
     public static function createQueuedJob(int $uid, array $uploadedFiles, array $manifest, array $filterInput, bool $reverse, string $exportType, string $nameStyle): array
     {
         if ($uid !== 1 || !$uploadedFiles || count($uploadedFiles) > 20) {
@@ -130,7 +140,7 @@ class NumberMonitorBatchExportService
             'export_type' => $exportType,
             'name_style' => $nameStyle,
             'filters' => $filterInput,
-            'download_name' => self::formatArchiveName(count($items), $nameStyle),
+            'download_name' => self::formatArchiveName(count($items), $nameStyle, $items),
             'download_count' => 0,
             'downloads' => [],
             'message' => '等待队列处理',
@@ -264,7 +274,11 @@ class NumberMonitorBatchExportService
             $status['scheme_count'] = $schemeCount;
             $status['output_pattern_count'] = $outputCount;
             $status['result_items'] = $resultItems;
-            $status['download_name'] = self::formatArchiveName(count($batchItems), $status['name_style']);
+            $status['download_name'] = self::formatArchiveName(
+                count($batchItems),
+                $status['name_style'],
+                $status['input_items'] ?? $batchItems
+            );
             $status['completed_at'] = time();
             self::writeJobStatus($uid, $jobId, $status);
             self::removeInputFiles($jobDir);
@@ -574,10 +588,18 @@ class NumberMonitorBatchExportService
         return $digits[$hundreds] . '百' . self::formatItemName($remainder, 'chinese');
     }
 
-    public static function formatArchiveName(int $itemCount, string $style): string
+    public static function formatArchiveName(int $itemCount, string $style, array $items = []): string
     {
         if ($itemCount < 1 || $itemCount > 20) {
             throw new InvalidArgumentException('导出项目数量无效');
+        }
+        if ($itemCount === 1 && ($items[0]['kind'] ?? '') === 'folder') {
+            $folderName = basename(str_replace('\\', '/', trim((string)($items[0]['name'] ?? ''))));
+            $folderName = str_replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], '_', $folderName);
+            $folderName = trim($folderName, " .\t\n\r\0\x0B");
+            if ($folderName !== '') {
+                return mb_substr($folderName, 0, 120, 'UTF-8') . '.zip';
+            }
         }
         $first = self::formatItemName(1, $style);
         $last = self::formatItemName($itemCount, $style);

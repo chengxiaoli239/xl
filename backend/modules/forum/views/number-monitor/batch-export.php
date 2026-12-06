@@ -348,10 +348,29 @@ html[data-xl-theme="dark"] .nm-batch-job{border-color:#34445b;background:#1d2a3a
     }
     async function loadJobs() {
         var response = await fetch(root.dataset.jobsUrl, {credentials:'same-origin', headers:{'X-Requested-With':'XMLHttpRequest'}});
-        var data = await response.json();
-        if (!response.ok || !data.success) throw new Error(data.message || '读取任务记录失败');
+        var data = await parseJsonResponse(response, '读取任务记录失败');
         renderJobs(data.jobs);
         return data.jobs || [];
+    }
+    async function parseJsonResponse(response, fallbackMessage) {
+        var body = await response.text();
+        var data;
+        try {
+            data = JSON.parse(body);
+        } catch (error) {
+            var message = response.status === 401 || response.status === 403
+                ? '登录状态已失效，请刷新页面后重试。'
+                : '服务器返回了非 JSON 响应（HTTP ' + response.status + '），请稍后重试。';
+            var responseError = new Error(message);
+            responseError.status = response.status;
+            throw responseError;
+        }
+        if (!response.ok || !data.success) {
+            var apiError = new Error(data.message || fallbackMessage);
+            apiError.status = response.status;
+            throw apiError;
+        }
+        return data;
     }
     function showJob(job) {
         if (!job) return;
@@ -375,14 +394,19 @@ html[data-xl-theme="dark"] .nm-batch-job{border-color:#34445b;background:#1d2a3a
             try {
                 var url = root.dataset.statusUrl + '?job_id=' + encodeURIComponent(activeJobId);
                 var response = await fetch(url, {credentials:'same-origin', headers:{'X-Requested-With':'XMLHttpRequest'}});
-                var data = await response.json();
-                if (!response.ok || !data.success) throw new Error(data.message || '读取任务状态失败');
+                var data = await parseJsonResponse(response, '读取任务状态失败');
                 showJob(data.job);
                 await loadJobs();
                 if (data.job.status === 'completed') setStatus('处理完成，ZIP：' + data.job.download_name, 'success');
                 else if (data.job.status === 'failed') setStatus(data.job.message || '处理失败', 'error');
                 else setStatus(data.job.message || '任务正在队列中处理…');
-            } catch (error) { setStatus(error.message || '状态更新失败', 'error'); }
+            } catch (error) {
+                setStatus(error.message || '状态更新失败', 'error');
+                if ([401, 403, 404].indexOf(Number(error.status)) !== -1) {
+                    window.clearInterval(pollTimer);
+                    pollTimer = null;
+                }
+            }
         }, 2000);
     }
     function renderResults(data) {
@@ -397,9 +421,7 @@ html[data-xl-theme="dark"] .nm-batch-job{border-color:#34445b;background:#1d2a3a
     }
     async function requestJson(url) {
         var response = await fetch(url, {method:'POST', body:makeFormData(), credentials:'same-origin', headers:{'X-Requested-With':'XMLHttpRequest'}});
-        var data = await response.json();
-        if (!response.ok || !data.success) throw new Error(data.message || '处理失败，请稍后重试');
-        return data;
+        return parseJsonResponse(response, '处理失败，请稍后重试');
     }
     previewButton.addEventListener('click', async function () {
         if (!items.length) return;

@@ -31,8 +31,18 @@ checkBatchExport(NumberMonitorBatchExportService::formatItemName(1, 'arabic') ==
 checkBatchExport(NumberMonitorBatchExportService::formatItemName(15, 'chinese') === '十五', 'Chinese item name mismatch');
 checkBatchExport(NumberMonitorBatchExportService::formatItemName(21, 'chinese') === '二十一', 'multi-digit Chinese item name mismatch');
 checkBatchExport(NumberMonitorBatchExportService::formatArchiveName(1, 'chinese') === '一_号码过滤结果.zip', 'single Chinese archive name mismatch');
+checkBatchExport(NumberMonitorBatchExportService::formatArchiveName(1, 'chinese', [
+    ['kind' => 'folder', 'name' => '夕阳1号'],
+]) === '夕阳1号.zip', 'single folder archive name must match its source folder name');
+checkBatchExport(NumberMonitorBatchExportService::formatArchiveName(1, 'arabic', [
+    ['kind' => 'folder', 'name' => '../夕阳1号'],
+]) === '夕阳1号.zip', 'folder archive name must remove path traversal components');
 checkBatchExport(NumberMonitorBatchExportService::formatArchiveName(3, 'arabic') === '1-3_号码过滤结果.zip', 'multiple Arabic archive name mismatch');
 checkBatchExport(NumberMonitorBatchExportService::formatArchiveName(3, 'chinese') === '一至三_号码过滤结果.zip', 'multiple Chinese archive name mismatch');
+$queueBusinessId = NumberMonitorBatchExportService::queueBusinessId(str_repeat('a', 32));
+checkBatchExport(strlen($queueBusinessId) === 32, 'batch queue business ID must fit the live 32-character column');
+checkBatchExport($queueBusinessId !== NumberMonitorBatchExportService::queueBusinessId(str_repeat('b', 32)),
+    'batch queue business IDs must remain unique across submitted tasks');
 $serialized = NumberMonitorBatchExportService::formatPatterns(['1234', '5678']) . "\n"
     . NumberMonitorBatchExportService::formatPatterns(['12XX']);
 $roundTrip = NumberSchemeParser::parse($serialized);

@@ -156,7 +156,7 @@ class NumberMonitorController extends BaseController
             );
             $queued = function_exists('push_queue_batch_export') && push_queue_batch_export(
                 \common\service\jobs\number_monitor\ExportNumberMonitorBatchJob::class,
-                ['uid' => (int)$this->_user_id, 'job_id' => $job['job_id'], 'business_id' => 'number-monitor-batch-export-' . $job['job_id']]
+                ['uid' => (int)$this->_user_id, 'job_id' => $job['job_id'], 'business_id' => NumberMonitorBatchExportService::queueBusinessId($job['job_id'])]
             );
             if (!$queued) {
                 NumberMonitorBatchExportService::markEnqueueFailed((int)$this->_user_id, $job['job_id'], '任务已保存，但未能进入后台队列，请稍后重试');
