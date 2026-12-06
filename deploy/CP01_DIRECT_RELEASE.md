@@ -1,10 +1,13 @@
 # cp01 direct SSH release
 
-The release path uses the existing `cp01` SSH alias and `BatchMode=yes`; it does not use GitHub or browser OAuth. It deploys only files listed in an explicit manifest, copies the currently serving release first, checks PHP 8.4 syntax and `www` readability, then atomically switches `current` and reloads only PHP-FPM 8.4. A failed local login-page smoke test switches `current` back automatically. Queue consumers are left untouched.
+The release path uses the existing `cp01` SSH alias and `BatchMode=yes`; it does not use GitHub or browser OAuth. It deploys only files listed in an explicit manifest, copies the currently serving release first, checks PHP 8.4 syntax and `www` readability, then atomically switches `current` and reloads only PHP-FPM 8.4. Queue consumers are left untouched.
+
+For the current PHP 8.4 production release, use `LOTTERY_XL_FORWARD_ONLY=1`: a failed smoke check reports failure and keeps the new release active for forward repair. Explicit rollback is also refused in this mode. Without this option, the script retains its original automatic rollback behavior; do not omit it when the release must only move forward.
 
 Example from the project checkout (source files should live in a reviewed overlay directory, not an unrelated dirty working tree):
 
 ```bash
+LOTTERY_XL_FORWARD_ONLY=1 \
 LOTTERY_XL_SOURCE_ROOT="$HOME/.codex/preprod/lottery-xl-YYYYMMDD/overlay" \
   deploy/scripts/publish-cp01-release.sh --deploy \
   "$HOME/.codex/preprod/lottery-xl-YYYYMMDD/manifest.txt" \

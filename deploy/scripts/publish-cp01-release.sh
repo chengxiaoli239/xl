@@ -16,10 +16,13 @@ EXPECTED_CURRENT="$4"
 SSH_HOST="${LOTTERY_XL_SSH_HOST:-cp01}"
 REMOTE_ROOT="${LOTTERY_XL_REMOTE_ROOT:-/www/wwwroot/lt/lottery_xl}"
 REMOTE_PHP="${LOTTERY_XL_REMOTE_PHP:-/www/server/php/84/bin/php}"
+FORWARD_ONLY="${LOTTERY_XL_FORWARD_ONLY:-0}"
 ROOT="$(git rev-parse --show-toplevel)"
 SOURCE_ROOT="${LOTTERY_XL_SOURCE_ROOT:-$ROOT}"
 
 [[ "$MODE" == "--deploy" || "$MODE" == "--rollback" ]] || usage
+[[ "$FORWARD_ONLY" == "0" || "$FORWARD_ONLY" == "1" ]] || { echo "Invalid forward-only setting" >&2; exit 2; }
+[[ "$MODE" != "--rollback" || "$FORWARD_ONLY" != "1" ]] || { echo "Rollback is disabled in forward-only mode" >&2; exit 2; }
 [[ "$RELEASE_NAME" =~ ^[a-z0-9][a-z0-9-]{2,79}$ ]] || { echo "Invalid release name" >&2; exit 2; }
 [[ "$EXPECTED_CURRENT" =~ ^[a-z0-9][a-z0-9-]{2,79}$ ]] || { echo "Invalid expected current release" >&2; exit 2; }
 [[ -f "$MANIFEST" ]] || { echo "Manifest not found" >&2; exit 2; }
@@ -63,13 +66,15 @@ REMOTE_STAGE="/home/ec2-user/xl-release-${RELEASE_NAME}-$$.tar.gz"
 scp -o BatchMode=yes -o ConnectTimeout=10 "$ARCHIVE" "$SSH_HOST:$REMOTE_STAGE"
 
 ssh -o BatchMode=yes -o ConnectTimeout=10 "$SSH_HOST" bash -s -- \
-  "$MODE" "$REMOTE_ROOT" "$RELEASE_NAME" "$EXPECTED_CURRENT" "$REMOTE_STAGE" "$REMOTE_PHP" "${FILES[@]}" <<'REMOTE'
+  "$MODE" "$REMOTE_ROOT" "$RELEASE_NAME" "$EXPECTED_CURRENT" "$REMOTE_STAGE" "$REMOTE_PHP" "$FORWARD_ONLY" "${FILES[@]}" <<'REMOTE'
 set -euo pipefail
-mode="$1"; root="$2"; release="$3"; expected="$4"; archive="$5"; php="$6"; shift 6
+mode="$1"; root="$2"; release="$3"; expected="$4"; archive="$5"; php="$6"; forward_only="$7"; shift 7
 switched=0
 rollback_on_error() {
   code=$?
-  if [[ "$switched" == "1" ]]; then
+  if [[ "$switched" == "1" && "$forward_only" == "1" ]]; then
+    echo "deployment verification failed; kept $release active for forward repair" >&2
+  elif [[ "$switched" == "1" ]]; then
     ln -s "releases/$expected" "$root/current.auto-rollback.$$"
     sudo mv -Tf "$root/current.auto-rollback.$$" "$root/current"
     sudo systemctl reload php-fpm-84.service || true
