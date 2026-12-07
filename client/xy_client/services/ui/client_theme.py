@@ -105,6 +105,12 @@ QTabWidget#accountTabs QGroupBox { background: #ffffff; border: 0; margin-top: 0
 QTabBar::tab { background: transparent; color: #62738a; border: 0; border-bottom: 2px solid transparent; padding: 9px 17px; min-width: 50px; }
 QTabBar::tab:selected { color: #285fc4; background: #ffffff; border-bottom-color: #3977dc; font-weight: 700; }
 QTabBar::tab:hover { color: #285fc4; }
+QTabWidget#workspaceTabs::pane { background: #ffffff; border: 1px solid #dbe3ed; border-radius: 10px; top: -1px; }
+QTabWidget#workspaceTabs QTabBar::tab { padding: 10px 18px; min-width: 72px; }
+QFrame#overviewSummary { background: #f7f9fc; border: 1px solid #dbe3ed; border-radius: 10px; }
+QLabel#overviewFieldLabel { color: #66778c; font-size: 9pt; }
+QLabel#overviewFieldValue { color: #1d2d43; font-size: 12pt; font-weight: 700; }
+QLabel#workspaceSectionTitle { color: #1d2d43; font-size: 12pt; font-weight: 700; }
 """
 
 
@@ -130,6 +136,25 @@ def refresh_local_betting_controls(window, local_enabled, pending=False):
         if control is not None:
             control.setText(label)
             control.setEnabled(enabled)
+
+
+def refresh_workbench_overview(window):
+    """Refresh overview labels from local client state without making network calls."""
+    account = str(getattr(window, "account_display_name", "") or "当前账号")
+    local_enabled = bool(getattr(window, "local_betting_enabled", False))
+    logged_in = getattr(window, "is_need_login", 0) == 1
+    current_period = str(getattr(window, "current_qihao", "") or "等待同步")
+
+    values = (
+        ("overviewAccountValue", account),
+        ("overviewBettingModeValue", "本地电脑" if local_enabled else "云服务器"),
+        ("overviewSessionValue", "已登录" if logged_in else "等待登录"),
+        ("overviewPeriodValue", current_period),
+    )
+    for name, value in values:
+        label = getattr(window, name, None)
+        if label is not None and label.text() != value:
+            label.setText(value)
 
 
 def apply_main_window_theme(window):
@@ -177,7 +202,7 @@ def apply_main_window_theme(window):
     heading.setSpacing(2)
     title = QtWidgets.QLabel("Lucky5 工作台", header)
     title.setObjectName("workbenchTitle")
-    subtitle = QtWidgets.QLabel("账号管理  /  下注记录", header)
+    subtitle = QtWidgets.QLabel("本地操作与运行状态", header)
     subtitle.setObjectName("workbenchSubtitle")
     heading.addWidget(title)
     heading.addWidget(subtitle)
@@ -289,3 +314,93 @@ def apply_main_window_theme(window):
         button.style().unpolish(button)
         button.style().polish(button)
     window.search_lists.setMaximumSize(96, 44)
+
+    # Keep existing account controls and betting behavior intact while giving
+    # the right workspace a real overview and a dedicated history surface.
+    main_right = window.mainRight
+    main_right.removeItem(window.mainRight_top)
+    main_right.removeWidget(window.tableWidget)
+    main_right.removeItem(window.horizontalLayout_6)
+
+    window.mainRight_top.removeWidget(window.tip_msg)
+    window.mainRight_top.removeWidget(window.search_lists)
+    window.search_lists.hide()  # No search handler is registered for this legacy button.
+    window.pushButton_2.setText("清空日志")
+    window.pushButton_2.clicked.connect(window.tip_msg.clear)
+
+    workspace_tabs = QtWidgets.QTabWidget(window.centralwidget)
+    workspace_tabs.setObjectName("workspaceTabs")
+    overview_page = QtWidgets.QWidget(workspace_tabs)
+    overview_layout = QtWidgets.QVBoxLayout(overview_page)
+    overview_layout.setContentsMargins(18, 16, 18, 14)
+    overview_layout.setSpacing(14)
+
+    overview_title = QtWidgets.QLabel("运行概览", overview_page)
+    overview_title.setObjectName("workspaceSectionTitle")
+    overview_hint = QtWidgets.QLabel("账号状态、执行位置与当前任务", overview_page)
+    overview_hint.setStyleSheet("color: #66778c; font-size: 9pt;")
+    overview_layout.addWidget(overview_title)
+    overview_layout.addWidget(overview_hint)
+
+    summary = QtWidgets.QFrame(overview_page)
+    summary.setObjectName("overviewSummary")
+    summary_layout = QtWidgets.QHBoxLayout(summary)
+    summary_layout.setContentsMargins(14, 12, 14, 12)
+    summary_layout.setSpacing(18)
+    fields = (
+        ("当前账号", "overviewAccountValue"),
+        ("下注位置", "overviewBettingModeValue"),
+        ("盘口会话", "overviewSessionValue"),
+        ("当前期号", "overviewPeriodValue"),
+    )
+    for index, (caption, attribute) in enumerate(fields):
+        field = QtWidgets.QVBoxLayout()
+        field.setSpacing(5)
+        label = QtWidgets.QLabel(caption, summary)
+        label.setObjectName("overviewFieldLabel")
+        value = QtWidgets.QLabel(summary)
+        value.setObjectName("overviewFieldValue")
+        value.setMinimumWidth(0)
+        value.setWordWrap(True)
+        setattr(window, attribute, value)
+        field.addWidget(label)
+        field.addWidget(value)
+        summary_layout.addLayout(field, 2 if index == 0 else 1)
+        if index < len(fields) - 1:
+            divider = QtWidgets.QFrame(summary)
+            divider.setFrameShape(QtWidgets.QFrame.VLine)
+            divider.setFrameShadow(QtWidgets.QFrame.Plain)
+            divider.setStyleSheet("color: #dbe3ed;")
+            summary_layout.addWidget(divider)
+    overview_layout.addWidget(summary)
+
+    log_heading = QtWidgets.QLabel("运行动态", overview_page)
+    log_heading.setObjectName("workspaceSectionTitle")
+    overview_layout.addWidget(log_heading)
+    window.tip_msg.setMinimumHeight(150)
+    window.tip_msg.setMaximumHeight(16777215)
+    overview_layout.addWidget(window.tip_msg, 1)
+    overview_layout.addLayout(window.horizontalLayout_6)
+    workspace_tabs.addTab(overview_page, "工作台")
+
+    history_page = QtWidgets.QWidget(workspace_tabs)
+    history_layout = QtWidgets.QVBoxLayout(history_page)
+    history_layout.setContentsMargins(12, 12, 12, 10)
+    history_layout.setSpacing(8)
+    history_title = QtWidgets.QLabel("投注记录", history_page)
+    history_title.setObjectName("workspaceSectionTitle")
+    history_hint = QtWidgets.QLabel("查看客户端已同步的投注记录；表格可横向滚动查看完整字段", history_page)
+    history_hint.setStyleSheet("color: #66778c; font-size: 9pt;")
+    history_layout.addWidget(history_title)
+    history_layout.addWidget(history_hint)
+    history_layout.addWidget(window.tableWidget, 1)
+    workspace_tabs.addTab(history_page, "投注记录")
+
+    main_right.addWidget(workspace_tabs)
+    window.workspaceTabs = workspace_tabs
+    refresh_workbench_overview(window)
+    overview_timer = QtCore.QTimer(window)
+    overview_timer.setInterval(1500)
+    overview_timer.timeout.connect(lambda: refresh_workbench_overview(window))
+    overview_timer.start()
+    window._workbench_overview_timer = overview_timer

@@ -8,6 +8,7 @@ from PyQt5 import QtWidgets
 from xy_client.services.ui.LuckyClientOppSite import Ui_MainWindow
 from xy_client.services.ui.client_theme import (
     apply_main_window_theme,
+    refresh_workbench_overview,
     refresh_local_betting_controls,
 )
 
@@ -61,6 +62,7 @@ class ClientThemeTest(unittest.TestCase):
             window.tableWidget.setColumnCount(14)
             window.resize(1280, 800)
             window.show()
+            window.workspaceTabs.setCurrentIndex(1)
             self.app.processEvents()
 
             self.assertFalse(window.tableWidget.verticalHeader().isVisible())
@@ -70,6 +72,39 @@ class ClientThemeTest(unittest.TestCase):
             self.assertIn("横向滚动", window.tableWidget.toolTip())
             self.assertEqual(window.chrome_radio.text(), "Chrome")
             self.assertEqual(window.firefox_radio.text(), "Firefox")
+        finally:
+            window.close()
+
+    def test_workspace_tabs_split_overview_from_betting_history(self):
+        window = PreviewWindow()
+        try:
+            window.account_display_name = "测试账号"
+            window.is_need_login = 1
+            window.current_qihao = "20261207001"
+            window.setupUi(window)
+            apply_main_window_theme(window)
+
+            tabs = window.findChild(QtWidgets.QTabWidget, "workspaceTabs")
+            self.assertEqual([tabs.tabText(i) for i in range(tabs.count())],
+                             ["工作台", "投注记录"])
+            self.assertIs(window.tip_msg.parentWidget(), tabs.widget(0))
+            self.assertIs(window.tableWidget.parentWidget(), tabs.widget(1))
+            self.assertEqual(window.overviewAccountValue.text(), "测试账号")
+            self.assertEqual(window.overviewBettingModeValue.text(), "云服务器")
+            self.assertEqual(window.overviewSessionValue.text(), "已登录")
+            self.assertEqual(window.overviewPeriodValue.text(), "20261207001")
+
+            window.local_betting_enabled = True
+            window.is_need_login = 0
+            window.current_qihao = "20261207002"
+            refresh_workbench_overview(window)
+            self.assertEqual(window.overviewBettingModeValue.text(), "本地电脑")
+            self.assertEqual(window.overviewSessionValue.text(), "等待登录")
+            self.assertEqual(window.overviewPeriodValue.text(), "20261207002")
+
+            window.tip_msg.setPlainText("测试运行动态")
+            window.pushButton_2.click()
+            self.assertEqual(window.tip_msg.toPlainText(), "")
         finally:
             window.close()
 
