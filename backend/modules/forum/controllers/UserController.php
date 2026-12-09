@@ -863,12 +863,18 @@ class UserController extends BaseController
      * @return \yii\web\Response
      */
     public function actionSwitchIsLocalBet($id, $status = 1){
-        \Yii::$app->response->format = \yii\web\Response::FORMAT_JSON;
         $uid = (int)\Yii::$app->user->id;
+        $list = ['view'];
+        foreach (['page', 'per-page', 'sort', 'TzSystemsUsers'] as $key) {
+            $value = Yii::$app->request->get($key);
+            if ($value !== null) {
+                $list[$key] = $value;
+            }
+        }
         $location = (int)$status;
         if(!in_array($location, [\backend\models\thirdD\BetsBackend::BET_TYPE_SERVER_API, \backend\models\thirdD\BetsBackend::BET_TYPE_LOCAL_API], true)){
             \Yii::$app->session->setFlash('error', '不支持的下注位置');
-            return $this->redirect(['view']);
+            return $this->redirect($list);
         }
 
         $where = $uid === 1 ? ['id'=>(int)$id] : ['id'=>(int)$id, 'uid'=>$uid];
@@ -879,7 +885,7 @@ class UserController extends BaseController
         $rst = TzSystemUsersService::switchBetLocation($account, $location);
         \Yii::$app->session->setFlash(($rst['status'] ?? 500) === 200 ? 'success' : 'error', $rst['msg'] ?? '下注位置切换失败');
 
-        return $this->redirect(['view']);
+        return $this->redirect($list);
     }
 
     /**

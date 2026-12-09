@@ -223,21 +223,7 @@ $summary = static function (array $rows) {
                                     ]
                                 );
                                 $isLocal = (int)$model->is_local_bet !== BetsBackend::BET_TYPE_SERVER_API;
-                                $cloud = Html::a('云服务器', [
-                                    '/forum/user/switch-is-local-bet', 'id'=>$model->id,
-                                    'status'=>BetsBackend::BET_TYPE_SERVER_API,
-                                ], [
-                                    'class'=>'btn btn-xs '.(!$isLocal ? 'btn-success' : 'btn-default'),
-                                    'data'=>['method'=>'post', 'confirm'=>'确定切换到云服务器下注？'],
-                                ]);
-                                $local = Html::a('本地电脑', [
-                                    '/forum/user/switch-is-local-bet', 'id'=>$model->id,
-                                    'status'=>BetsBackend::BET_TYPE_LOCAL_API,
-                                ], [
-                                    'class'=>'btn btn-xs '.($isLocal ? 'btn-success' : 'btn-default'),
-                                    'data'=>['method'=>'post', 'confirm'=>'确定切换到本地电脑下注？'],
-                                ]);
-                                $betLocation = Html::tag('div', $cloud.$local, ['class'=>'btn-group', 'role'=>'group']);
+                                $betLocation = $this->render('_bet_location', ['model'=>$model, 'isLocal'=>$isLocal, 'size'=>'xs']);
                                 $followUrl = '/forum/user/switch-field-status?id='.$model->id.'&field=follow_status&status='.($model->follow_status ? 0 : 1);
                                 $follow = Html::a($flag((int)$model->follow_status === 1), $followUrl,
                                     ['title'=>'自动跟开启']);
