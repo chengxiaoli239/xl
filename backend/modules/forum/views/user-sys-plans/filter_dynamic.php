@@ -63,8 +63,12 @@ $dynamics = array_column(\backend\service\numbers\DynamicFilterService::DYNAMIC_
                         <div class="tooltip" style="display:none; position:absolute; background-color:yellow; padding:5px; border:1px solid #ccc;"><?=$value['desc']?></div>
                         <input type="hidden" name="UserSysPlans[filter_dynamic_types2][<?= $key ?>][label]" value="<?= htmlspecialchars($value['label'], ENT_QUOTES) ?>">
                         <?php foreach ($value['params'] as $k2 => $v2): ?>
+                            <?php if ($k2 === '__empty'): continue; endif; ?>
                             <input type="text" id="input_<?= $key.'_'.$k2 ?>" name="UserSysPlans[filter_dynamic_types2][<?= $key ?>][params][<?= $k2 ?>]" style="width: 40px; margin: -2px 2px;" placeholder="<?= $k2 ?>" value="<?= $v2 ?>">
                         <?php endforeach; ?>
+                        <?php if (empty($value['params']) || array_key_exists('__empty', $value['params'])): ?>
+                            <input type="hidden" name="UserSysPlans[filter_dynamic_types2][<?= $key ?>][params][__empty]" value="">
+                        <?php endif; ?>
                         <?php if (true OR !empty($dynamics[$value['type']]['img']) OR !empty($dynamics[$value['type']]['is_show'])): ?>
                             <button
                                     type="button"

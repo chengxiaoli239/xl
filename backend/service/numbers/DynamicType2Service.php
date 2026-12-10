@@ -1673,6 +1673,192 @@ class DynamicType2Service extends BaseService {
         return $codes;
     }
 
+    /** Filter full straight codes that appeared in the most recent x draws. */
+    public static function filter48(object $plan, $dynamic = [], $filterDesc = []): array
+    {
+        $lotteryType = (int)$plan->lottery_type;
+        $playway = (int)$plan->playway;
+        $periods = max(0, (int)($dynamic['params']['x'] ?? 0));
+
+        if ($periods === 0) {
+            return self::getAllDynamicFilterCodes($playway);
+        }
+
+        $draws = SscKjData::find()->where(['lottery_type' => $lotteryType])
+            ->orderBy(['created_at' => SORT_DESC, 'id' => SORT_DESC])
+            ->limit($periods)->asArray()->all();
+        if (!$draws) {
+            return self::getAllDynamicFilterCodes($playway);
+        }
+
+        $filterCodes = self::buildFilter48Codes($draws, $playway);
+        if (!$filterCodes) {
+            return self::getAllDynamicFilterCodes($playway);
+        }
+
+        $remaining = (new \yii\db\Query())->select(['code'])->from('lt_num4_type')
+            ->where(['code_type' => $playway + 1])->andWhere(['NOT IN', 'code', $filterCodes])->column();
+        [, $nextQiHao] = QihaoService::getKjQiHao($lotteryType);
+        $label = $filterDesc['label'] ?? '过滤最近x期直码';
+        NumCodeService::addBetDescRand($plan->id, $nextQiHao,
+            $label.'：过滤最近'.$periods.'期直码，命中'.count($filterCodes).'组，剩余'.count($remaining).'组');
+        Tool_Common::log('/data/'.__FUNCTION__, 'INFO', '过滤最近x期直码', [
+            'plan_id' => $plan->id,
+            'lottery_type' => $lotteryType,
+            'playway' => $playway,
+            'periods' => $periods,
+            'filter_count' => count($filterCodes),
+            'result_count' => count($remaining),
+        ]);
+
+        return $remaining;
+    }
+
+    /** @return string[] */
+    public static function buildFilter48Codes(array $draws, int $playway): array
+    {
+        $filterCodes = [];
+        foreach ($draws as $draw) {
+            if ($playway === 3) {
+                if (!empty($draw['code_4n_str'])) {
+                    $filterCodes[] = (string)$draw['code_4n_str'];
+                }
+                continue;
+            }
+            if ($playway !== 2) {
+                continue;
+            }
+
+            $digits = [];
+            for ($position = 1; $position <= 4; $position++) {
+                $digits[$position] = (string)$draw['code'.$position];
+            }
+            $filterCodes[] = $digits[1].','.$digits[2].','.$digits[3].',X';
+            $filterCodes[] = $digits[1].','.$digits[2].',X,'.$digits[4];
+            $filterCodes[] = $digits[1].',X,'.$digits[3].','.$digits[4];
+            $filterCodes[] = 'X,'.$digits[2].','.$digits[3].','.$digits[4];
+        }
+
+        return array_values(array_unique($filterCodes));
+    }
+
+    /** Filter each active position using the number-type pool mapped from the last draw. */
+    public static function filter49(object $plan, $dynamic = [], $filterDesc = []): array
+    {
+        $lotteryType = (int)$plan->lottery_type;
+        $playway = (int)$plan->playway;
+        $lastDraw = SscKjData::find()->where(['lottery_type' => $lotteryType])
+            ->orderBy(['created_at' => SORT_DESC, 'id' => SORT_DESC])->asArray()->one();
+
+        if (!$lastDraw) {
+            return self::getAllDynamicFilterCodes($playway);
+        }
+
+        $positionPools = self::getFilter49PositionPools([
+            (string)$lastDraw['code1'],
+            (string)$lastDraw['code2'],
+            (string)$lastDraw['code3'],
+            (string)$lastDraw['code4'],
+        ]);
+        if (!$positionPools) {
+            return self::getAllDynamicFilterCodes($playway);
+        }
+        $lastDigits = [
+            (string)$lastDraw['code1'],
+            (string)$lastDraw['code2'],
+            (string)$lastDraw['code3'],
+            (string)$lastDraw['code4'],
+        ];
+
+        $fixedPositions = [];
+        $planFilters = Json::decode($plan->hz_Arr, true);
+        if (in_array($playway, [1, 2], true) && is_array($planFilters)) {
+            $fixedPositions = array_values(array_unique(array_filter(
+                array_map('trim', explode(',', (string)($planFilters['fixed_sel_pos'] ?? ''))),
+                static function ($position): bool {
+                    return in_array($position, ['1', '2', '3', '4'], true);
+                }
+            )));
+            if (count($fixedPositions) !== 3 - $playway) {
+                $fixedPositions = [];
+            }
+        }
+        foreach ($fixedPositions as $position) {
+            unset($positionPools[(int)$position]);
+        }
+
+        $query = (new \yii\db\Query())->select(['code'])->from('lt_num4_type')
+            ->where(['code_type' => $playway + 1]);
+        foreach (self::filter44PositionWhere($playway, $positionPools, $fixedPositions) as $condition) {
+            $query->andWhere($condition);
+        }
+        $codes = $query->column();
+
+        [, $nextQiHao] = QihaoService::getKjQiHao($lotteryType);
+        $positionNames = ['千', '百', '十', '个'];
+        $poolDescriptions = [];
+        for ($position = 1; $position <= 4; $position++) {
+            $pool = self::getFilter49DigitPool($lastDigits[$position - 1]);
+            $poolDescriptions[] = $positionNames[$position - 1].implode('', $pool);
+        }
+        $lastCode = implode('', $lastDigits);
+        $label = $filterDesc['label'] ?? '按上期号码类型过滤';
+        NumCodeService::addBetDescRand($plan->id, $nextQiHao,
+            $label.'：上期'.$lastCode.'，'.implode('、', $poolDescriptions).'，筛选'.count($codes).'组');
+        Tool_Common::log('/data/'.__FUNCTION__, 'INFO', '按上期号码类型过滤', [
+            'plan_id' => $plan->id,
+            'lottery_type' => $lotteryType,
+            'playway' => $playway,
+            'last_code' => $lastCode,
+            'fixed_positions' => $fixedPositions,
+            'result_count' => count($codes),
+        ]);
+
+        return $codes;
+    }
+
+    /** @return array<int, string[]> */
+    public static function getFilter49PositionPools(array $digits): array
+    {
+        if (count($digits) !== 4) {
+            return [];
+        }
+        $pools = [];
+        foreach (array_values($digits) as $index => $digit) {
+            $pool = self::getFilter49DigitPool((string)$digit);
+            if (!$pool) {
+                return [];
+            }
+            $pools[$index + 1] = $pool;
+        }
+        return $pools;
+    }
+
+    /** @return string[] */
+    private static function getFilter49DigitPool(string $digit): array
+    {
+        $digitPools = [
+            '0' => ['0', '2', '5', '8'],
+            '1' => ['1', '4', '7'],
+            '2' => ['2', '5', '8'],
+            '3' => ['3', '6', '9'],
+            '4' => ['1', '4', '7'],
+            '5' => ['2', '5', '8'],
+            '6' => ['3', '6', '9'],
+            '7' => ['1', '4', '7'],
+            '8' => ['2', '5', '8'],
+            '9' => ['3', '6', '9'],
+        ];
+        return $digitPools[$digit] ?? [];
+    }
+
+    /** @return string[] */
+    private static function getAllDynamicFilterCodes(int $playway): array
+    {
+        return (new \yii\db\Query())->select(['code'])->from('lt_num4_type')
+            ->where(['code_type' => $playway + 1])->column();
+    }
+
     /**
      * 上期开奖号码对数全倒
      * @param object $plan
