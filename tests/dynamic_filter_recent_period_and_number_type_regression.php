@@ -8,9 +8,10 @@ use backend\service\numbers\DynamicFilterService;
 use backend\service\numbers\DynamicType2Service;
 
 $types = array_column(DynamicFilterService::DYNAMIC_FILTER_TYPES, null, 'type');
-if (!isset($types[48], $types[49]) || $types[48]['params'] !== ['x' => '']
+if (!isset($types[48], $types[49], $types[50]) || $types[48]['params'] !== ['x' => '']
     || $types[48]['playway'] !== [2, 3] || $types[49]['params'] !== []
-    || $types[49]['playway'] !== [1, 2, 3]) {
+    || $types[49]['playway'] !== [1, 2, 3] || $types[50]['params'] !== []
+    || $types[50]['playway'] !== [1, 2, 3]) {
     throw new RuntimeException('新增动态过滤类型定义错误');
 }
 
@@ -43,6 +44,19 @@ if ($pools !== [
 $zeroPools = DynamicType2Service::getFilter49PositionPools(['0', '4', '5', '9']);
 if ($zeroPools[1] !== ['0', '2', '5', '8']) {
     throw new RuntimeException('上期为0时必须使用0258号码池');
+}
+$rangePools = DynamicType2Service::getFilter50PositionPools(['3', '4', '5', '9']);
+if ($rangePools !== [
+    1 => ['1', '2', '3'],
+    2 => ['4', '5', '6'],
+    3 => ['4', '5', '6'],
+    4 => ['7', '8', '9'],
+]) {
+    throw new RuntimeException('上期3459号码区间映射不正确');
+}
+$rangeZeroPools = DynamicType2Service::getFilter50PositionPools(['0', '4', '5', '9']);
+if ($rangeZeroPools[1] !== ['0', '1', '2', '3']) {
+    throw new RuntimeException('上期为0时必须使用0123号码池');
 }
 
 $db = new yii\db\Connection(['dsn' => 'sqlite::memory:']);
@@ -101,4 +115,56 @@ foreach ([
     $db->createCommand()->delete('lt_num4_type')->execute();
 }
 
-echo "dynamic_filter_recent_period_and_number_type_regression: OK (recent direct codes, 2/3/4-fixed, zero mapping)\n";
+foreach ([
+    [3, [], $rangePools, 81],
+    [2, ['4'], $rangePools, 27],
+    [1, ['3', '4'], $rangePools, 9],
+    [3, [], $rangeZeroPools, 108],
+] as [$playway, $fixed, $positionPools, $expectedCount]) {
+    $rows = [];
+    for ($a = 0; $a <= 10; $a++) {
+        for ($b = 0; $b <= 10; $b++) {
+            for ($c = 0; $c <= 10; $c++) {
+                for ($d = 0; $d <= 10; $d++) {
+                    $digits = [
+                        $a === 10 ? 'X' : (string)$a,
+                        $b === 10 ? 'X' : (string)$b,
+                        $c === 10 ? 'X' : (string)$c,
+                        $d === 10 ? 'X' : (string)$d,
+                    ];
+                    if (count(array_filter($digits, static function ($digit): bool { return $digit === 'X'; })) !== 3 - $playway) {
+                        continue;
+                    }
+                    $code = implode('', $digits);
+                    $rows[$code] = array_merge([$code, $playway + 1], $digits);
+                }
+            }
+        }
+    }
+    $db->createCommand()->batchInsert('lt_num4_type',
+        ['code', 'code_type', 'code_1', 'code_2', 'code_3', 'code_4'], array_values($rows))->execute();
+
+    $applicablePools = $positionPools;
+    foreach ($fixed as $position) {
+        unset($applicablePools[(int)$position]);
+    }
+    $query = (new yii\db\Query())->select(['code'])->from('lt_num4_type')
+        ->where(['code_type' => $playway + 1]);
+    foreach (DynamicType2Service::filter44PositionWhere($playway, $applicablePools, $fixed) as $condition) {
+        $query->andWhere($condition);
+    }
+    $codes = $query->column($db);
+    if (count($codes) !== $expectedCount) {
+        throw new RuntimeException('号码区间筛选组数错误，playway='.$playway.' count='.count($codes));
+    }
+    foreach ($codes as $code) {
+        foreach (str_split($code) as $index => $digit) {
+            if ($digit !== 'X' && !in_array($digit, $positionPools[$index + 1], true)) {
+                throw new RuntimeException('号码区间筛选结果包含区间外数字');
+            }
+        }
+    }
+    $db->createCommand()->delete('lt_num4_type')->execute();
+}
+
+echo "dynamic_filter_recent_period_and_number_type_regression: OK (recent direct codes, number-type and range pools, 2/3/4-fixed)\n";

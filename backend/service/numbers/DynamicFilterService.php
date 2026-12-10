@@ -63,6 +63,7 @@ class DynamicFilterService extends BaseService {
         ['type'=>47, 'label'=>'x位各取或排除最近y个号码', 'params'=>['x'=>'', 'y'=>'', 'z'=>'1'], 'desc'=>'x填千百十个位的任意组合（1-4），y填1-9个最近出现的不同数字；z=1只取这些数字，z=2排除这些数字，省略z默认取。每个非X投注位独立计算，例如x:1234、y:3、z:2，四定保留7×7×7×7组；三定保留7×7×7组。二/三定请先勾选定X位置。', 'playway'=>[1, 2, 3]],
         ['type'=>48, 'label'=>'过滤最近x期直码', 'params'=>['x'=>''], 'desc'=>'按当前玩法过滤最近x期开奖中的直码；二定、三定、四定均按现有玩法号码格式匹配。', 'playway'=>[2, 3]],
         ['type'=>49, 'label'=>'按上期号码类型过滤', 'params'=>[], 'desc'=>'根据上期开奖每一位的号码类型生成号码池，并逐位筛选。例：上期3459对应千位369、百位147、十位258、个位369，共81组；某一位上期为0时，该位使用0258。', 'playway'=>[1, 2, 3]],
+        ['type'=>50, 'label'=>'按上期号码区间过滤', 'params'=>[], 'desc'=>'根据上期开奖每一位所在的数字区间生成号码池：1-3对应123，4-6对应456，7-9对应789；某一位上期为0时，该位使用0123。例：上期3459筛选千123、百456、十456、个789，共81组。', 'playway'=>[1, 2, 3]],
     ];
     public static int $filterType = 0;
 
@@ -213,6 +214,9 @@ class DynamicFilterService extends BaseService {
                     break;
                 case 49: # 按上期号码类型过滤
                     $codes = DynamicType2Service::filter49($plan, $dynamic, $filterDesc);
+                    break;
+                case 50: # 按上期号码区间过滤
+                    $codes = DynamicType2Service::filter50($plan, $dynamic, $filterDesc);
                     break;
             }
             if(empty($codes)){

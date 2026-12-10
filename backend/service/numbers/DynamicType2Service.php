@@ -1834,6 +1834,109 @@ class DynamicType2Service extends BaseService {
         return $pools;
     }
 
+    /** Filter by the 1-3, 4-6, and 7-9 digit ranges from the previous draw. */
+    public static function filter50(object $plan, $dynamic = [], $filterDesc = []): array
+    {
+        $lotteryType = (int)$plan->lottery_type;
+        $playway = (int)$plan->playway;
+        $lastDraw = SscKjData::find()->where(['lottery_type' => $lotteryType])
+            ->orderBy(['created_at' => SORT_DESC, 'id' => SORT_DESC])->asArray()->one();
+        if (!$lastDraw) {
+            return self::getAllDynamicFilterCodes($playway);
+        }
+
+        $lastDigits = [
+            (string)$lastDraw['code1'],
+            (string)$lastDraw['code2'],
+            (string)$lastDraw['code3'],
+            (string)$lastDraw['code4'],
+        ];
+        $positionPools = self::getFilter50PositionPools($lastDigits);
+        if (!$positionPools) {
+            return self::getAllDynamicFilterCodes($playway);
+        }
+
+        $fixedPositions = [];
+        $planFilters = Json::decode($plan->hz_Arr, true);
+        if (in_array($playway, [1, 2], true) && is_array($planFilters)) {
+            $fixedPositions = array_values(array_unique(array_filter(
+                array_map('trim', explode(',', (string)($planFilters['fixed_sel_pos'] ?? ''))),
+                static function ($position): bool {
+                    return in_array($position, ['1', '2', '3', '4'], true);
+                }
+            )));
+            if (count($fixedPositions) !== 3 - $playway) {
+                $fixedPositions = [];
+            }
+        }
+        foreach ($fixedPositions as $position) {
+            unset($positionPools[(int)$position]);
+        }
+
+        $query = (new \yii\db\Query())->select(['code'])->from('lt_num4_type')
+            ->where(['code_type' => $playway + 1]);
+        foreach (self::filter44PositionWhere($playway, $positionPools, $fixedPositions) as $condition) {
+            $query->andWhere($condition);
+        }
+        $codes = $query->column();
+
+        [, $nextQiHao] = QihaoService::getKjQiHao($lotteryType);
+        $positionNames = ['千', '百', '十', '个'];
+        $poolDescriptions = [];
+        foreach ($positionPools as $position => $pool) {
+            $poolDescriptions[] = $positionNames[$position - 1].implode('', $pool);
+        }
+        $lastCode = implode('', $lastDigits);
+        $label = $filterDesc['label'] ?? '按上期号码区间过滤';
+        NumCodeService::addBetDescRand($plan->id, $nextQiHao,
+            $label.'：上期'.$lastCode.'，'.implode('、', $poolDescriptions).'，筛选'.count($codes).'组');
+        Tool_Common::log('/data/'.__FUNCTION__, 'INFO', '按上期号码区间过滤', [
+            'plan_id' => $plan->id,
+            'lottery_type' => $lotteryType,
+            'playway' => $playway,
+            'last_code' => $lastCode,
+            'fixed_positions' => $fixedPositions,
+            'result_count' => count($codes),
+        ]);
+
+        return $codes;
+    }
+
+    /** @return array<int, string[]> */
+    public static function getFilter50PositionPools(array $digits): array
+    {
+        if (count($digits) !== 4) {
+            return [];
+        }
+        $pools = [];
+        foreach (array_values($digits) as $index => $digit) {
+            $pool = self::getFilter50DigitPool((string)$digit);
+            if (!$pool) {
+                return [];
+            }
+            $pools[$index + 1] = $pool;
+        }
+        return $pools;
+    }
+
+    /** @return string[] */
+    private static function getFilter50DigitPool(string $digit): array
+    {
+        $digitPools = [
+            '0' => ['0', '1', '2', '3'],
+            '1' => ['1', '2', '3'],
+            '2' => ['1', '2', '3'],
+            '3' => ['1', '2', '3'],
+            '4' => ['4', '5', '6'],
+            '5' => ['4', '5', '6'],
+            '6' => ['4', '5', '6'],
+            '7' => ['7', '8', '9'],
+            '8' => ['7', '8', '9'],
+            '9' => ['7', '8', '9'],
+        ];
+        return $digitPools[$digit] ?? [];
+    }
+
     /** @return string[] */
     private static function getFilter49DigitPool(string $digit): array
     {
