@@ -14,6 +14,9 @@ use yii\helpers\Url;
 use izyue\admin\components\MenuHelper;
 
 AppAsset::register($this);
+$accountExpiryHtml = Yii::$app->user->isGuest
+    ? ''
+    : $this->render('_account_expiry', ['uid' => (int)Yii::$app->user->id]);
 
 $menuRows = MenuHelper::getAssignedMenu(Yii::$app->user->id);
 
@@ -370,9 +373,7 @@ CSS
     </aside>
     <!--sidebar end-->
     <div class="xl-shell-actions">
-        <?php if (!Yii::$app->user->isGuest): ?>
-            <?= $this->render('_account_expiry', ['uid' => (int)Yii::$app->user->id]) ?>
-        <?php endif ?>
+        <?= $accountExpiryHtml ?>
         <button type="button" id="xl-theme-toggle" class="xl-theme-toggle" aria-pressed="false" aria-label="切换到暗色主题" title="切换到暗色主题">
             <i class="fa fa-moon-o" aria-hidden="true"></i><span class="sr-only">暗色</span>
         </button>
