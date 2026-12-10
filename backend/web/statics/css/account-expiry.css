@@ -1,0 +1,30 @@
+#xl-expiry-notice[hidden], #xl-expiry-dialog:not([open]) { display: none; }
+#xl-expiry-notice {
+    display: flex; align-items: center; gap: 7px; height: 38px;
+    width: clamp(48px, calc(100vw - 260px), 300px); padding: 0 10px;
+    border: 1px solid var(--xl-border); border-radius: 10px;
+    color: var(--xl-text); background: var(--xl-surface); cursor: pointer;
+}
+#xl-expiry-notice i { color: var(--xl-accent); }
+.xl-expiry-track { overflow: hidden; flex: 1; text-align: left; }
+.xl-expiry-track span {
+    display: inline-block; white-space: nowrap;
+    animation: xl-expiry-scroll var(--xl-expiry-duration, 14s) linear infinite;
+}
+@keyframes xl-expiry-scroll {
+    0%, 12% { transform: translateX(0); }
+    95%, 100% { transform: translateX(-100%); }
+}
+#xl-expiry-notice:hover span, #xl-expiry-notice:focus span { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .xl-expiry-track span { animation: none; } }
+#xl-expiry-dialog {
+    position: fixed; inset: 0; margin: auto; width: min(390px, 90vw); height: fit-content;
+    max-height: 80vh; overflow: auto; padding: 22px; border: 1px solid var(--xl-border);
+    border-radius: 14px; background: var(--xl-surface); color: var(--xl-text);
+}
+#xl-expiry-dialog::backdrop { background: rgba(15, 29, 45, .45); }
+#xl-expiry-dialog h2 { margin: 0 0 10px; font-size: 20px; }
+#xl-expiry-dialog p { color: var(--xl-muted); }
+#xl-expiry-dialog ul { margin: 12px 0 18px; padding: 0; list-style: none; }
+#xl-expiry-dialog li { padding: 6px 0; border-bottom: 1px solid var(--xl-border); }
+#xl-expiry-dialog form { text-align: right; }
