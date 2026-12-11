@@ -59,6 +59,40 @@ if ($rangeZeroPools[1] !== ['0', '1', '2', '3']) {
     throw new RuntimeException('上期为0时必须使用0123号码池');
 }
 
+$draw = ['4', '1', '5', '1'];
+$typePools = DynamicType2Service::getFilter49PositionPools($draw);
+$rangePoolsForDraw = DynamicType2Service::getFilter50PositionPools($draw);
+$allFourDigitCodes = [];
+$matchedTypeCodes = [];
+$matchedRangeCodes = [];
+for ($number = 0; $number < 10000; $number++) {
+    $code = str_pad((string)$number, 4, '0', STR_PAD_LEFT);
+    $digits = str_split($code);
+    $allFourDigitCodes[] = $code;
+
+    $matchesType = true;
+    $matchesRange = true;
+    foreach ($digits as $index => $digit) {
+        $position = $index + 1;
+        $matchesType = $matchesType && in_array($digit, $typePools[$position], true);
+        $matchesRange = $matchesRange && in_array($digit, $rangePoolsForDraw[$position], true);
+    }
+    if ($matchesType) {
+        $matchedTypeCodes[] = $code;
+    }
+    if ($matchesRange) {
+        $matchedRangeCodes[] = $code;
+    }
+}
+
+$afterTypeExclusion = DynamicType2Service::excludeMatchedFilterCodes($allFourDigitCodes, $matchedTypeCodes);
+$afterRangeExclusion = DynamicType2Service::excludeMatchedFilterCodes($allFourDigitCodes, $matchedRangeCodes);
+$afterBothExclusions = array_values(array_intersect($afterTypeExclusion, $afterRangeExclusion));
+if (count($matchedTypeCodes) !== 81 || count($matchedRangeCodes) !== 81
+    || count($afterBothExclusions) !== 9839 || in_array('1151', $afterBothExclusions, true)) {
+    throw new RuntimeException('类型49和50应分别排除命中组，组合后不能只保留号码池交集');
+}
+
 $db = new yii\db\Connection(['dsn' => 'sqlite::memory:']);
 $db->open();
 $db->createCommand('CREATE TABLE lt_num4_type (code TEXT, code_type INTEGER, code_1 TEXT, code_2 TEXT, code_3 TEXT, code_4 TEXT)')->execute();

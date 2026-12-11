@@ -1793,6 +1793,10 @@ class DynamicType2Service extends BaseService {
             $query->andWhere($condition);
         }
         $codes = $query->column();
+        $remainingCodes = self::excludeMatchedFilterCodes(
+            self::getAllDynamicFilterCodes($playway),
+            $codes
+        );
 
         [, $nextQiHao] = QihaoService::getKjQiHao($lotteryType);
         $positionNames = ['千', '百', '十', '个'];
@@ -1804,17 +1808,18 @@ class DynamicType2Service extends BaseService {
         $lastCode = implode('', $lastDigits);
         $label = $filterDesc['label'] ?? '按上期号码类型过滤';
         NumCodeService::addBetDescRand($plan->id, $nextQiHao,
-            $label.'：上期'.$lastCode.'，'.implode('、', $poolDescriptions).'，筛选'.count($codes).'组');
+            $label.'：上期'.$lastCode.'，'.implode('、', $poolDescriptions).'，排除命中'.count($codes).'组，剩余'.count($remainingCodes).'组');
         Tool_Common::log('/data/'.__FUNCTION__, 'INFO', '按上期号码类型过滤', [
             'plan_id' => $plan->id,
             'lottery_type' => $lotteryType,
             'playway' => $playway,
             'last_code' => $lastCode,
             'fixed_positions' => $fixedPositions,
-            'result_count' => count($codes),
+            'excluded_count' => count($codes),
+            'remaining_count' => count($remainingCodes),
         ]);
 
-        return $codes;
+        return $remainingCodes;
     }
 
     /** @return array<int, string[]> */
@@ -1879,6 +1884,10 @@ class DynamicType2Service extends BaseService {
             $query->andWhere($condition);
         }
         $codes = $query->column();
+        $remainingCodes = self::excludeMatchedFilterCodes(
+            self::getAllDynamicFilterCodes($playway),
+            $codes
+        );
 
         [, $nextQiHao] = QihaoService::getKjQiHao($lotteryType);
         $positionNames = ['千', '百', '十', '个'];
@@ -1889,17 +1898,18 @@ class DynamicType2Service extends BaseService {
         $lastCode = implode('', $lastDigits);
         $label = $filterDesc['label'] ?? '按上期号码区间过滤';
         NumCodeService::addBetDescRand($plan->id, $nextQiHao,
-            $label.'：上期'.$lastCode.'，'.implode('、', $poolDescriptions).'，筛选'.count($codes).'组');
+            $label.'：上期'.$lastCode.'，'.implode('、', $poolDescriptions).'，排除命中'.count($codes).'组，剩余'.count($remainingCodes).'组');
         Tool_Common::log('/data/'.__FUNCTION__, 'INFO', '按上期号码区间过滤', [
             'plan_id' => $plan->id,
             'lottery_type' => $lotteryType,
             'playway' => $playway,
             'last_code' => $lastCode,
             'fixed_positions' => $fixedPositions,
-            'result_count' => count($codes),
+            'excluded_count' => count($codes),
+            'remaining_count' => count($remainingCodes),
         ]);
 
-        return $codes;
+        return $remainingCodes;
     }
 
     /** @return array<int, string[]> */
@@ -1960,6 +1970,12 @@ class DynamicType2Service extends BaseService {
     {
         return (new \yii\db\Query())->select(['code'])->from('lt_num4_type')
             ->where(['code_type' => $playway + 1])->column();
+    }
+
+    /** @param string[] $allCodes @param string[] $matchedCodes @return string[] */
+    public static function excludeMatchedFilterCodes(array $allCodes, array $matchedCodes): array
+    {
+        return array_values(array_diff($allCodes, $matchedCodes));
     }
 
     /**
