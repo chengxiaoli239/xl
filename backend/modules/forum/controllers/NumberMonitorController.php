@@ -42,7 +42,7 @@ class NumberMonitorController extends BaseController
 
     public function allowAction()
     {
-        return ['index', 'data', 'scheme', 'history', 'bet-settings', 'save-history-retention', 'preview', 'create', 'create-folder-scheme', 'update-bet-settings', 'toggle', 'clear', 'delete-scheme', 'batch-export', 'batch-preview', 'batch-status', 'batch-jobs', 'batch-download'];
+        return ['index', 'data', 'heartbeat', 'scheme', 'history', 'bet-settings', 'save-history-retention', 'preview', 'create', 'create-folder-scheme', 'update-bet-settings', 'toggle', 'clear', 'delete-scheme', 'batch-export', 'batch-preview', 'batch-status', 'batch-jobs', 'batch-download'];
     }
 
     public function behaviors()
@@ -52,6 +52,7 @@ class NumberMonitorController extends BaseController
                 'class' => VerbFilter::className(),
                 'actions' => [
                     'data' => ['GET'],
+                    'heartbeat' => ['GET'],
                     'scheme' => ['GET'],
                     'history' => ['GET'],
                     'bet-settings' => ['GET'],
@@ -75,7 +76,7 @@ class NumberMonitorController extends BaseController
     public function beforeAction($action)
     {
         if (Yii::$app->user->isGuest || !$this->_user_id) {
-            if ($action->id === 'data') {
+            if (in_array($action->id, ['data', 'heartbeat'], true)) {
                 return true;
             }
             throw new ForbiddenHttpException('请先登录');
@@ -233,6 +234,21 @@ class NumberMonitorController extends BaseController
         return $this->jsonResponse([
             'success' => true,
             'dashboard' => $dashboard,
+        ]);
+    }
+
+    public function actionHeartbeat($lottery_type = CommonLotteryService::LOTTERY_TYPE_LUCKY5)
+    {
+        if (Yii::$app->user->isGuest || !$this->_user_id) {
+            return $this->jsonResponse(['success' => false, 'message' => '登录状态已失效，请重新登录'], 401);
+        }
+        $lotteryType = (int)$lottery_type;
+        if (!NumberMonitorService::supportedLotteryType($lotteryType)) {
+            return $this->jsonResponse(['success' => false, 'message' => '彩种参数无效'], 400);
+        }
+        return $this->jsonResponse([
+            'success' => true,
+            'heartbeat' => NumberMonitorService::heartbeatData($lotteryType),
         ]);
     }
 

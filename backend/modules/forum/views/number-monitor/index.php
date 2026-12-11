@@ -26,6 +26,7 @@ $stateJson = Json::htmlEncode($dashboard);
          data-own-uid="<?= (int)$ownUid ?>"
          data-admin-view="<?= $isSuperAdmin ? '1' : '0' ?>"
          data-data-url="<?= Html::encode(Url::to(['/forum/number-monitor/data'])) ?>"
+         data-heartbeat-url="<?= Html::encode(Url::to(['/forum/number-monitor/heartbeat'])) ?>"
          data-scheme-url="<?= Html::encode(Url::to(['/forum/number-monitor/scheme'])) ?>"
          data-history-url="<?= Html::encode(Url::to(['/forum/number-monitor/history'])) ?>"
          data-bet-settings-url="<?= Html::encode(Url::to(['/forum/number-monitor/bet-settings'])) ?>"
@@ -362,7 +363,7 @@ $stateJson = Json::htmlEncode($dashboard);
                     <button type="button" id="nm-alert-close" aria-label="关闭声音提醒设置"><i class="fa fa-times" aria-hidden="true"></i></button>
                 </header>
                 <div class="nm-alert-content">
-                    <label class="nm-alert-enable"><input type="checkbox" id="nm-alert-enabled"><span><strong>开启声音提醒</strong><small>默认关闭；每次打开页面后点击试听，激活浏览器声音</small></span></label>
+                    <label class="nm-alert-enable"><input type="checkbox" id="nm-alert-enabled"><span><strong>开启声音提醒</strong><small>默认关闭；浏览器后台页会低频检查开奖状态</small></span></label>
                     <div class="nm-alert-thresholds">
                         <label><span>仅监控错达到</span><span><input type="number" id="nm-alert-monitor-misses" min="1" max="10000" step="1" value="3"><b>期</b></span></label>
                         <label><span>同时至少</span><span><input type="number" id="nm-alert-min-count" min="1" max="10000" step="1" value="1"><b>套</b></span></label>
@@ -370,10 +371,12 @@ $stateJson = Json::htmlEncode($dashboard);
                     <p class="nm-alert-bet-note">遗漏投注的提示期数在每套投注设置中单独配置，默认跟随“连续错满”启投期数。</p>
                     <div class="nm-alert-file-heading"><strong>哪些文件参与提醒</strong><small>每列可单独开关；暂停监控的文件不会触发</small></div>
                     <div class="nm-alert-file-list" id="nm-alert-file-list"></div>
+                    <div id="nm-alert-notification-status" class="nm-alert-feedback" role="status" aria-live="polite"></div>
                     <div id="nm-alert-feedback" class="nm-alert-feedback" role="status" aria-live="polite"></div>
                 </div>
                 <footer class="nm-alert-footer">
                     <button type="button" id="nm-alert-test" class="nm-button nm-button-secondary"><i class="fa fa-volume-up" aria-hidden="true"></i> 试听并启用声音</button>
+                    <button type="button" id="nm-alert-notification" class="nm-button nm-button-secondary"><i class="fa fa-desktop" aria-hidden="true"></i> 开启桌面通知</button>
                     <span></span>
                     <button type="button" id="nm-alert-cancel" class="nm-button nm-button-secondary">取消</button>
                     <button type="button" id="nm-alert-save" class="nm-button nm-button-primary">保存设置</button>
@@ -862,7 +865,7 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-config-real-badge{color:#ffb8
 .nm-alert-footer{display:flex;align-items:center;gap:7px;padding:11px 14px;border-top:1px solid var(--xl-border,var(--nm-line));background:var(--xl-header,var(--nm-paper))}.nm-alert-footer>span{flex:1}.nm-alert-footer .nm-button{height:34px;padding:0 10px;font-size:10px}.nm-alert-footer #nm-alert-test{display:inline-flex;align-items:center;gap:5px}
 html[data-xl-theme="dark"] body.xl-admin-shell .nm-alert-settings-button[aria-pressed="true"],html[data-xl-theme="dark"] body.xl-admin-shell .nm-file-actions button[data-action="alert-toggle"][aria-pressed="true"]{border-color:#80663a;background:#3a3021;color:#f0c56e}
 html[data-xl-theme="dark"] body.xl-admin-shell .nm-alert-icon{background:#3a3021;color:#f0c56e}
-@media(max-width:760px){.nm-alert-settings-button{width:29px;justify-content:center;padding:0}.nm-alert-settings-button span{display:none}.nm-alert-status{max-width:110px;font-size:9px}.nm-alert-dialog{align-items:end;padding:0}.nm-alert-panel{width:100%;max-height:min(82dvh,680px);border-radius:18px 18px 0 0;border-bottom:0}.nm-alert-header{padding:12px 14px}.nm-alert-content{padding:12px}.nm-alert-footer{padding:9px 10px calc(9px + env(safe-area-inset-bottom))}.nm-alert-footer #nm-alert-test{flex:1}.nm-alert-footer>span{display:none}.nm-alert-footer .nm-button{white-space:nowrap}}
+@media(max-width:760px){.nm-alert-settings-button{width:29px;justify-content:center;padding:0}.nm-alert-settings-button span{display:none}.nm-alert-status{max-width:110px;font-size:9px}.nm-alert-dialog{align-items:end;padding:0}.nm-alert-panel{width:100%;max-height:min(82dvh,680px);border-radius:18px 18px 0 0;border-bottom:0}.nm-alert-header{padding:12px 14px}.nm-alert-content{padding:12px}.nm-alert-footer{padding:9px 10px calc(9px + env(safe-area-inset-bottom))}.nm-alert-footer #nm-alert-test,.nm-alert-footer #nm-alert-notification{flex:1}.nm-alert-footer>span{display:none}.nm-alert-footer .nm-button{white-space:nowrap}}
 .nm-monitor-sound-fields{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:10px;padding:9px 11px;border:1px solid var(--cfg-line);border-radius:11px;background:#f7f9fd}
 .nm-monitor-sound-fields[hidden]{display:none!important}.nm-monitor-sound-enable,.nm-bet-sound-follow{display:inline-flex;align-items:center;gap:6px;color:var(--cfg-ink);font-size:11px;font-weight:650;cursor:pointer}
 .nm-monitor-sound-enable input,.nm-bet-sound-follow input{width:15px;height:15px;accent-color:#315efb}
@@ -919,6 +922,18 @@ function numberMonitorSoundAlertReady(state, enabled, ownerCanEdit, lastAlertedQ
 function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
     return Number(minimumCount) > 0 && Number(matchCount) >= Number(minimumCount);
 }
+
+function numberMonitorHeartbeatNeedsRefresh(heartbeat, observedDrawId, observedProcessedDrawId) {
+    var latestDrawId = Number(heartbeat && heartbeat.latest_draw_id || 0);
+    var processedDrawId = Number(heartbeat && heartbeat.processed_draw_id || 0);
+    return processedDrawId >= latestDrawId && latestDrawId > 0
+        && (latestDrawId > Number(observedDrawId || 0)
+            || processedDrawId > Number(observedProcessedDrawId || 0));
+}
+
+function numberMonitorRetryDelay(failureCount) {
+    return Math.min(60000, 10000 * Math.pow(2, Math.max(0, Number(failureCount) - 1)));
+}
 // SOUND_ALERT_HELPERS_END
 (function () {
     var root = document.getElementById('number-monitor');
@@ -942,14 +957,20 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
     var positionLimitsEdited = false;
     var busy = false;
     var loadingData = false;
+    var loadingHeartbeat = false;
     var pollTimer = null;
     var pollDenied = false;
+    var pollFailureCount = 0;
+    var pollRetryDelay = 0;
     var pollCycleMs = 5 * 60 * 1000;
+    var hiddenHeartbeatMs = 30 * 1000;
     var pollStartMs = 20 * 1000;
     var pollEndMs = 90 * 1000;
     var clockOffsetMs = Number(state.server_now) ? Number(state.server_now) * 1000 - Date.now() : 0;
     var activeCycle = Math.floor((Date.now() + clockOffsetMs) / pollCycleMs);
     var settledCycle = -1;
+    var observedDrawId = Number(state.latest_draw_id || 0);
+    var observedProcessedDrawId = Number(state.processed_draw_id || 0);
     var input = document.getElementById('nm-file-input');
     var folderInput = document.getElementById('nm-folder-input');
     var dropzone = document.getElementById('nm-dropzone');
@@ -1141,13 +1162,75 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
             status.textContent = '提醒：监控' + match.monitor_count + ' · 投注' + match.bet_count + ' · ' + fileSummary;
             status.title = '第' + qihao + '期开奖达到遗漏提醒条件：' + fileSummary;
         }
+        var notificationSent = showAlertNotification(match, qihao);
         playAlertTone(false).then(function () {
-            alertSettings.lastAlertedQihao = qihao;
-            alertAudioBlockedQihao = '';
-            persistAlertSettings();
+            markAlertDelivered(qihao);
         }).catch(function () {
-            alertAudioBlockedQihao = qihao;
-            if (status) status.textContent = '达到提醒条件 · 点击试听启用声音';
+            if (notificationSent) {
+                markAlertDelivered(qihao);
+            } else {
+                alertAudioBlockedQihao = qihao;
+                if (status) status.textContent = '达到提醒条件 · 点击试听启用声音';
+            }
+        });
+    }
+
+    function markAlertDelivered(qihao) {
+        alertSettings.lastAlertedQihao = qihao;
+        alertAudioBlockedQihao = '';
+        persistAlertSettings();
+    }
+
+    function showAlertNotification(match, qihao) {
+        if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return false;
+        var fileSummary = match.files.map(function (file) {
+            var modes = [];
+            if (file.monitor_count) modes.push('监控' + file.monitor_count);
+            if (file.bet_count) modes.push('投注' + file.bet_count);
+            return file.name + ' ' + modes.join('+') + '套';
+        }).join('、');
+        var notification;
+        try {
+            notification = new Notification('号码监控遗漏提醒', {
+                body:'第' + qihao + '期 · ' + fileSummary,
+                tag:'number-monitor-' + lotteryType + '-' + qihao,
+                renotify:false,
+            });
+        } catch (error) {
+            return false;
+        }
+        notification.onclick = function () {
+            window.focus();
+            notification.close();
+        };
+        return true;
+    }
+
+    function requestDesktopNotifications() {
+        var status = document.getElementById('nm-alert-notification-status');
+        if (!('Notification' in window)) {
+            status.textContent = '此浏览器不支持桌面通知';
+            status.className = 'nm-alert-feedback error';
+            return;
+        }
+        if (Notification.permission === 'granted') {
+            status.textContent = '桌面通知已开启';
+            status.className = 'nm-alert-feedback success';
+            return;
+        }
+        if (Notification.permission === 'denied') {
+            status.textContent = '通知权限已被浏览器拒绝，请在网站设置中允许通知';
+            status.className = 'nm-alert-feedback error';
+            return;
+        }
+        Notification.requestPermission().then(function (permission) {
+            status.className = permission === 'granted' ? 'nm-alert-feedback success' : 'nm-alert-feedback error';
+            status.textContent = permission === 'granted'
+                ? '桌面通知已开启'
+                : '未获得通知权限，请在浏览器提示中选择允许';
+        }).catch(function () {
+            status.textContent = '无法请求通知权限，请检查浏览器网站设置';
+            status.className = 'nm-alert-feedback error';
         });
     }
 
@@ -2199,7 +2282,11 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
         loadingData = true;
         syncPollCycle();
         var url = root.dataset.dataUrl + '?lottery_type=' + lotteryType + (isSuperAdmin ? '&owner_uid=' + ownerUid : '');
-        return fetch(url, {credentials:'same-origin', headers:{'Accept':'application/json'}}).then(function (response) {
+        var controller = window.AbortController ? new AbortController() : null;
+        var requestTimeout = controller ? window.setTimeout(function () { controller.abort(); }, 15000) : null;
+        var requestOptions = {credentials:'same-origin', headers:{'Accept':'application/json'}};
+        if (controller) requestOptions.signal = controller.signal;
+        return fetch(url, requestOptions).then(function (response) {
             if (response.status === 401 || response.status === 403) {
                 var accessError = new Error('监控数据访问被拒绝');
                 accessError.status = response.status;
@@ -2212,6 +2299,11 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
                     throw error;
                 }
                 state = body.dashboard;
+                pollDenied = false;
+                pollFailureCount = 0;
+                pollRetryDelay = 0;
+                observedDrawId = Number(state.latest_draw_id || observedDrawId);
+                observedProcessedDrawId = Number(state.processed_draw_id || observedProcessedDrawId);
                 if (Number(state.server_now)) clockOffsetMs = Number(state.server_now) * 1000 - Date.now();
                 renderBoard();
                 evaluateSoundAlert();
@@ -2229,8 +2321,14 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
                 (error.status === 403 ? '当前账号没有号码监控数据权限' : '同步暂不可用');
             document.getElementById('nm-sync-state').textContent = message;
             document.getElementById('nm-sync-state').classList.add('error');
-            if (error.status === 401 || error.status === 403) pollDenied = true;
+            if (error.status === 401 || error.status === 403) {
+                pollDenied = true;
+            } else {
+                pollFailureCount += 1;
+                pollRetryDelay = numberMonitorRetryDelay(pollFailureCount);
+            }
         }).then(function () {
+            if (requestTimeout) window.clearTimeout(requestTimeout);
             loadingData = false;
             scheduleNextPoll(false);
         });
@@ -2239,7 +2337,21 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
     function scheduleNextPoll(immediate) {
         window.clearTimeout(pollTimer);
         pollTimer = null;
-        if (document.hidden || pollDenied) return;
+        if (pollDenied) {
+            pollTimer = window.setTimeout(function () {
+                pollDenied = false;
+                loadData();
+            }, 60000);
+            return;
+        }
+        if (document.hidden) {
+            pollTimer = window.setTimeout(loadHeartbeat, hiddenHeartbeatMs);
+            return;
+        }
+        if (pollRetryDelay > 0) {
+            pollTimer = window.setTimeout(loadData, pollRetryDelay);
+            return;
+        }
         syncPollCycle();
         var phase = serverNowMs() % pollCycleMs;
         var delay;
@@ -2253,6 +2365,46 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
             delay = pollCycleMs - phase + pollStartMs;
         }
         pollTimer = window.setTimeout(loadData, Math.max(1000, Math.ceil(delay)));
+    }
+
+    function loadHeartbeat() {
+        if (loadingHeartbeat || loadingData || pollDenied) {
+            scheduleNextPoll(false);
+            return Promise.resolve();
+        }
+        loadingHeartbeat = true;
+        var url = root.dataset.heartbeatUrl + '?lottery_type=' + lotteryType;
+        var controller = window.AbortController ? new AbortController() : null;
+        var requestTimeout = controller ? window.setTimeout(function () { controller.abort(); }, 10000) : null;
+        var requestOptions = {credentials:'same-origin', headers:{'Accept':'application/json'}};
+        if (controller) requestOptions.signal = controller.signal;
+        return fetch(url, requestOptions).then(function (response) {
+            return response.json().then(function (body) {
+                if (!response.ok || !body.success) {
+                    var error = new Error(body.message || '监控同步失败');
+                    error.status = response.status;
+                    throw error;
+                }
+                var heartbeat = body.heartbeat || {};
+                if (Number(heartbeat.server_now)) {
+                    clockOffsetMs = Number(heartbeat.server_now) * 1000 - Date.now();
+                }
+                if (numberMonitorHeartbeatNeedsRefresh(heartbeat, observedDrawId, observedProcessedDrawId)) {
+                    return loadData();
+                }
+            });
+        }).catch(function (error) {
+            if (error.status === 401 || error.status === 403) {
+                pollDenied = true;
+                var syncState = document.getElementById('nm-sync-state');
+                syncState.textContent = error.status === 401 ? '登录状态已失效，请重新登录' : '当前账号没有号码监控数据权限';
+                syncState.classList.add('error');
+            }
+        }).then(function () {
+            if (requestTimeout) window.clearTimeout(requestTimeout);
+            loadingHeartbeat = false;
+            scheduleNextPoll(false);
+        });
     }
 
     dropzone.addEventListener('click', function () { if (!busy) input.click(); });
@@ -2611,6 +2763,7 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
                 feedbackNode.textContent = '试听成功，声音提醒总开关已开启；检查遗漏期数和文件后点击保存。';
             });
         });
+        document.getElementById('nm-alert-notification').addEventListener('click', requestDesktopNotifications);
     }
     var retentionSaveButton = document.getElementById('nm-save-history-retention');
     if (retentionSaveButton) {
@@ -2692,7 +2845,13 @@ function numberMonitorSoundAlertThresholdReached(matchCount, minimumCount) {
                 '&owner_uid=' + encodeURIComponent(event.target.value);
         });
     }
-    document.addEventListener('visibilitychange', function () { scheduleNextPoll(true); });
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) {
+            scheduleNextPoll(false);
+        } else {
+            loadData();
+        }
+    });
 
     setDisplayMode(displayMode);
     setColorMode(colorMode);

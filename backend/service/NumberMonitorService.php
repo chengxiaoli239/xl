@@ -879,6 +879,21 @@ class NumberMonitorService
         ];
     }
 
+    public static function heartbeatData(int $lotteryType): array
+    {
+        $draw = SscKjData::find()->select(['id'])
+            ->where(['lottery_type' => $lotteryType])
+            ->orderBy(['id' => SORT_DESC])->asArray()->one();
+        $cursor = NumberMonitorCursor::find()->select(['last_draw_id'])
+            ->where(['lottery_type' => $lotteryType])->asArray()->one();
+
+        return [
+            'latest_draw_id' => (int)($draw['id'] ?? 0),
+            'processed_draw_id' => (int)($cursor['last_draw_id'] ?? 0),
+            'server_now' => time(),
+        ];
+    }
+
     public static function monitorOwners(int $lotteryType): array
     {
         $accountSchemeCounts = (new Query())->select([
