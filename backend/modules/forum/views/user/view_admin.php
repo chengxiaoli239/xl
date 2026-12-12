@@ -130,7 +130,7 @@ $summary = static function (array $rows) {
                                             'class' => 'btn btn-warning btn-xs',
                                             'data' => [
                                                 'method' => 'post',
-                                                'confirm' => '确认初始化该盘口账号？这会删除该账号的下注记录、关联计划和盘口填写信息，且不可恢复。',
+                                                'confirm' => '确认初始化该盘口账号？系统余额、盈亏及账号止盈止损将归零，盘口填写信息和该盘口的下注记录、异常任务及专属计划将清除。共用计划仅移除该盘口。此操作无法撤销。',
                                             ],
                                         ]
                                     )];

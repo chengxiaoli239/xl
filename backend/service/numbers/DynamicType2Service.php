@@ -18,6 +18,68 @@ use yii\helpers\Json;
 
 class DynamicType2Service extends BaseService {
 
+    public static function normalizeHistoricalPositionParams(array $params): array
+    {
+        $positions = preg_split('/\s*[,，、]\s*/u', trim((string)($params['x'] ?? '')));
+        $periods = filter_var(trim((string)($params['y'] ?? '')), FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1, 'max_range' => 10000],
+        ]);
+        if (!$positions || array_diff($positions, ['123', '124', '134', '234']) || $periods === false) {
+            throw new \InvalidArgumentException('剔除历史直码：x 请选择 123、124、134 或 234，多个用逗号分隔；y 请输入 1–10000 的整数。');
+        }
+
+        return ['x' => implode(',', array_unique($positions)), 'y' => $periods];
+    }
+
+    public static function filterHistoricalPositions(object $plan, array $params, array $codes, $currentQihao, $nextQihao): array
+    {
+        if ((int)$plan->playway !== 3 || !$currentQihao || !$codes) {
+            return $codes;
+        }
+
+        $params = self::normalizeHistoricalPositionParams($params);
+        $draws = SscKjData::find()->select(['code1', 'code2', 'code3', 'code4'])
+            ->where(['lottery_type' => (int)$plan->lottery_type])
+            ->andWhere(['<=', 'qihao', $currentQihao])
+            ->orderBy(['index_id' => SORT_DESC, 'id' => SORT_DESC])
+            ->limit($params['y'])->asArray()->all();
+
+        $positionMaps = [
+            '123' => [0, 1, 2],
+            '124' => [0, 1, 3],
+            '134' => [0, 2, 3],
+            '234' => [1, 2, 3],
+        ];
+        $remaining = self::excludeHistoricalPositionMatches(
+            $codes, $draws, array_intersect_key($positionMaps, array_flip(explode(',', $params['x'])))
+        );
+        NumCodeService::addBetDescRand($plan->id, $nextQihao,
+            '剔除'.$params['x'].'位最近'.$params['y'].'期一致的直码');
+
+        return $remaining;
+    }
+
+    private static function excludeHistoricalPositionMatches(array $codes, array $draws, array $positionMaps): array
+    {
+        $excluded = [];
+        foreach ($draws as $draw) {
+            $digits = [$draw['code1'], $draw['code2'], $draw['code3'], $draw['code4']];
+            foreach ($positionMaps as $group => [$a, $b, $c]) {
+                $excluded[$group][$digits[$a].$digits[$b].$digits[$c]] = true;
+            }
+        }
+
+        return array_filter($codes, static function (string $code) use ($excluded, $positionMaps): bool {
+            $digits = explode(',', $code);
+            foreach ($positionMaps as $group => [$a, $b, $c]) {
+                if (isset($excluded[$group][$digits[$a].$digits[$b].$digits[$c]])) {
+                    return false;
+                }
+            }
+            return true;
+        });
+    }
+
     /** Keep four-digit codes covered by the most-missed three-digit sets. */
     public static function filter46(object $plan, $dynamic = [], $filterDesc = []): array
     {

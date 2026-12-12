@@ -106,4 +106,19 @@ $db->schema->exists = false;
 $skipped = $physicalDeleteIfAvailable(InitializationRegressionTable::class, ['uid' => 999]);
 assertInitializationRegression($skipped === 0, 'Missing optional tables should be skipped safely');
 
+$resetStart = strpos($controllerSource, '$resetAttributes = [');
+$resetEnd = strpos($controllerSource, '];', $resetStart);
+assertInitializationRegression($resetStart !== false && $resetEnd !== false, 'Unable to isolate reset fields');
+eval(substr($controllerSource, $resetStart, $resetEnd - $resetStart + 2));
+foreach (['balance', 'current_profits', 'take_profits', 'stop_loss'] as $field) {
+    assertInitializationRegression(
+        ($resetAttributes[$field] ?? null) === '0.00',
+        'Account initialization must reset '.$field
+    );
+}
+assertInitializationRegression(
+    strpos($controllerSource, '$account->save(false, array_keys($resetAttributes))') !== false,
+    'All reset fields must be included in the save'
+);
+
 echo "account_initialization_regression: OK\n";

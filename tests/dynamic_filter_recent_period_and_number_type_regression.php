@@ -3,9 +3,11 @@
 require dirname(__DIR__).'/vendor/autoload.php';
 require dirname(__DIR__).'/vendor/yiisoft/yii2/Yii.php';
 require dirname(__DIR__).'/common/config/bootstrap.php';
+require_once dirname(__DIR__).'/common/common.php';
 
 use backend\service\numbers\DynamicFilterService;
 use backend\service\numbers\DynamicType2Service;
+use backend\service\BetService;
 
 $types = array_column(DynamicFilterService::DYNAMIC_FILTER_TYPES, null, 'type');
 if (!isset($types[48], $types[49], $types[50]) || $types[48]['params'] !== ['x' => '']
@@ -201,4 +203,82 @@ foreach ([
     $db->createCommand()->delete('lt_num4_type')->execute();
 }
 
-echo "dynamic_filter_recent_period_and_number_type_regression: OK (recent direct codes, number-type and range pools, 2/3/4-fixed)\n";
+class HistoricalPositionTestCache extends yii\base\Component
+{
+    public function get($key) { return false; }
+    public function setex($key, $ttl, $value) {}
+    public function sadd($key, $value) { return 1; }
+    public function expire($key, $ttl) {}
+}
+
+new yii\console\Application([
+    'id' => 'historical-position-regression',
+    'basePath' => dirname(__DIR__),
+    'params' => ['IMPORT_CODES_TYPES' => [34]],
+    'components' => [
+        'db' => $db,
+        'cache' => yii\caching\DummyCache::class,
+        'commonRedis' => HistoricalPositionTestCache::class,
+    ],
+]);
+$db->tablePrefix = 'lt_';
+$db->createCommand('CREATE TABLE lt_data_deal_status (id INTEGER, lottery_type INTEGER, qihao TEXT, next_qihao TEXT)')->execute();
+$db->createCommand('INSERT INTO lt_data_deal_status VALUES (1, 8, "20261212002", "20261212003")')->execute();
+$db->createCommand('CREATE TABLE lt_ssc_kj_data (id INTEGER, index_id INTEGER, lottery_type INTEGER, qihao TEXT, code1 INTEGER, code2 INTEGER, code3 INTEGER, code4 INTEGER)')->execute();
+$db->createCommand()->batchInsert('lt_ssc_kj_data', ['id', 'index_id', 'lottery_type', 'qihao', 'code1', 'code2', 'code3', 'code4'], [
+    [1, 1, 8, '20261212001', 9, 4, 5, 9],
+    [2, 2, 8, '20261212002', 3, 4, 5, 9],
+    [3, 3, 8, '20261212003', 3, 2, 5, 9],
+    [4, 3, 9, '20261212002', 3, 8, 9, 2],
+])->execute();
+$codes = ['3,4,5,8', '3,4,8,9', '3,8,5,9', '9,4,5,8', '3,2,5,9', '3,8,9,1', '2,4,5,9', '3,4,1,8'];
+$db->createCommand()->batchInsert('lt_num4_type', ['code', 'code_type'], array_map(
+    static function ($code) { return [$code, 4]; },
+    $codes
+))->execute();
+
+$type = DynamicFilterService::MATCH_HISTORICAL_POSITIONS;
+$plan = (object)['id' => 1, 'lottery_type' => 8, 'playway' => 3, 'hz_Arr' => '{}'];
+foreach ([
+    ['123，124、234,123', '1', ['3,8,5,9', '9,4,5,8', '3,2,5,9', '3,8,9,1', '3,4,1,8']],
+    ['123,124,234', '2', ['3,8,5,9', '3,2,5,9', '3,8,9,1', '3,4,1,8']],
+    ['134', '1', ['3,4,5,8', '3,4,8,9', '9,4,5,8', '3,8,9,1', '2,4,5,9', '3,4,1,8']],
+] as [$positions, $periods, $expected]) {
+    $actual = DynamicFilterService::getFilterDynamic2($plan, [
+        ['type' => (string)$type, 'params' => ['x' => $positions, 'y' => $periods]],
+    ]);
+    if (array_values($actual) !== $expected) {
+        throw new RuntimeException('历史位置过滤结果不正确：'.$positions.' / '.$periods);
+    }
+}
+
+$db->createCommand()->delete('lt_num4_type', ['not', ['code' => '3,4,5,8']])->execute();
+if (DynamicFilterService::getFilterDynamic2($plan, [['type' => $type, 'params' => ['x' => '123', 'y' => 1]]]) !== []) {
+    throw new RuntimeException('全部号码被剔除时应返回空结果');
+}
+$db->createCommand('CREATE TABLE lt_tz_types (id INTEGER PRIMARY KEY, type INTEGER, playway INTEGER)')->execute();
+$db->createCommand('INSERT INTO lt_tz_types VALUES (1, 34, 3)')->execute();
+$db->createCommand('CREATE TABLE lt_user_sys_plans (id INTEGER PRIMARY KEY, lottery_type INTEGER, playway INTEGER, hz_Arr TEXT, plan_type INTEGER, is_number_monitor INTEGER)')->execute();
+$db->createCommand('CREATE TABLE lt_import_plan_codes (id INTEGER PRIMARY KEY, plan_id INTEGER, plan_id_sort_key INTEGER, status INTEGER, codes TEXT)')->execute();
+$db->createCommand('INSERT INTO lt_import_plan_codes VALUES (1, 1, 0, 1, "3,4,5,8")')->execute();
+$importSettings = ['change_per' => 0, 'turn_key' => 0];
+$historicalSettings = $importSettings + ['filter_dynamic_types2' => [
+    ['type' => (string)$type, 'params' => ['x' => '123', 'y' => 1]],
+]];
+$db->createCommand()->insert('lt_user_sys_plans', [
+    'id' => 1, 'lottery_type' => 8, 'playway' => 3, 'plan_type' => 1, 'is_number_monitor' => 0,
+    'hz_Arr' => json_encode($historicalSettings),
+])->execute();
+if (BetService::getCodes(34, 1, json_encode($historicalSettings), 1) !== ''
+    || BetService::getCodes(34, 1, json_encode($importSettings), 1) !== '3,4,5,8') {
+    throw new RuntimeException('标准四定导入号码入口必须按配置保留空结果');
+}
+foreach ([['125', '100'], ['123', '0'], ['123,', '100'], ['123', '10001']] as [$positions, $periods]) {
+    try {
+        DynamicType2Service::normalizeHistoricalPositionParams(['x' => $positions, 'y' => $periods]);
+        throw new RuntimeException('不应接受无效的位置或期数');
+    } catch (InvalidArgumentException $expected) {
+    }
+}
+
+echo "dynamic_filter_recent_period_and_number_type_regression: OK\n";

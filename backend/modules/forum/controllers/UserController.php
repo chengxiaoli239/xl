@@ -271,7 +271,7 @@ class UserController extends BaseController
                 'tz_system_id' => $tzSystemId,
             ]);
 
-            $account->setAttributes([
+            $resetAttributes = [
                 'account' => '',
                 'password' => '',
                 'cookie' => '',
@@ -281,12 +281,14 @@ class UserController extends BaseController
                 'user_agent' => '',
                 'desc' => '',
                 'is_auto_login' => 0,
+                'balance' => '0.00',
+                'current_profits' => '0.00',
+                'take_profits' => '0.00',
+                'stop_loss' => '0.00',
                 'updated_at' => time(),
-            ], false);
-            if (!$account->save(false, [
-                'account', 'password', 'cookie', 'cookie_wx_web', 'ssc_domain',
-                'secure_code', 'user_agent', 'desc', 'is_auto_login', 'updated_at',
-            ])) {
+            ];
+            $account->setAttributes($resetAttributes, false);
+            if (!$account->save(false, array_keys($resetAttributes))) {
                 throw new \RuntimeException('盘口账号信息清理失败');
             }
 
@@ -306,13 +308,17 @@ class UserController extends BaseController
         TzSystemUsersService::getAuthAccessTokens(2);
         CommonService::delUserTzTypesCache($uid);
         TzSystemUsersService::delTzSystemUserData();
+        if ($account->access_token !== '') {
+            Yii::$app->cache->delete(TzSystemUsersService::buildTzSystemUsersKey($account->access_token));
+            Yii::$app->cache->delete(TzSystemUsersService::buildUserCookesKey($account->access_token));
+        }
         Yii::info([
             'account_id' => (int)$account->id,
             'uid' => $uid,
             'tz_system_id' => $tzSystemId,
             'deleted' => $deleted,
         ], __METHOD__);
-        Yii::$app->session->setFlash('success', '账号已初始化，盘口填写信息和关联计划已清理');
+        Yii::$app->session->setFlash('success', '盘口账号已初始化，系统余额、盈亏及账号止盈止损已归零');
 
         return $this->redirect(['view']);
     }

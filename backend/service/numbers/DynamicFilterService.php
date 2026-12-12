@@ -10,6 +10,8 @@ use yii\helpers\Json;
 
 class DynamicFilterService extends BaseService {
 
+    const MATCH_HISTORICAL_POSITIONS = 51;
+
     # 动态过滤2
     const DYNAMIC_FILTER_TYPES = [
         ['type'=>1, 'label'=>'两合上1', 'params'=>['x'=>''], 'desc'=>'先勾选左侧“两合上1”复选框启用筛选；仅填写x不会生效。筛选逐组检查待投注号码，不读取上期开奖。x填写要命中的数字，例如x:0258。满足以下任一条件就保留该组号码：①任一位置的数字是0、2、5或8；②任意两位数字相加，结果是0、2、5、8、10、12、15或18。例：2580因位置数字命中而保留；1133因两个1相加等于2而保留；3333的位置数字都不在x中，且任意两位之和都是6，因此过滤掉。数字出现一次或多次都算命中。计划选择反买时，系统会在此筛选结果上取反向号码。', 'playway'=>[2, 3]],
@@ -64,6 +66,7 @@ class DynamicFilterService extends BaseService {
         ['type'=>48, 'label'=>'过滤最近x期直码', 'params'=>['x'=>''], 'desc'=>'按当前玩法过滤最近x期开奖中的直码；二定、三定、四定均按现有玩法号码格式匹配。', 'playway'=>[2, 3]],
         ['type'=>49, 'label'=>'按上期号码类型过滤', 'params'=>[], 'desc'=>'根据上期开奖每一位的号码类型生成号码池，并逐位筛选。例：上期3459对应千位369、百位147、十位258、个位369，共81组；某一位上期为0时，该位使用0258。', 'playway'=>[1, 2, 3]],
         ['type'=>50, 'label'=>'按上期号码区间过滤', 'params'=>[], 'desc'=>'根据上期开奖每一位所在的数字区间生成号码池：1-3对应123，4-6对应456，7-9对应789；某一位上期为0时，该位使用0123。例：上期3459筛选千123、百456、十456、个789，共81组。', 'playway'=>[1, 2, 3]],
+        ['type'=>self::MATCH_HISTORICAL_POSITIONS, 'label'=>'剔除前x位y期一致的直码', 'params'=>['x'=>'', 'y'=>'100'], 'desc'=>'四定。x 可填 123、124、134、234 中的一组或多组，y 填最近开奖期数（1–10000）。例如 x=123,124,234，y=100，候选号码任一所选组合与最近100期中任一期的对应三位完全相同，就剔除整组四定号码。例：开奖3459，选123位时剔除3458、3459。', 'playway'=>[3]],
     ];
     public static int $filterType = 0;
 
@@ -218,6 +221,9 @@ class DynamicFilterService extends BaseService {
                 case 50: # 按上期号码区间过滤
                     $codes = DynamicType2Service::filter50($plan, $dynamic, $filterDesc);
                     break;
+                case self::MATCH_HISTORICAL_POSITIONS:
+                    $codesArr = DynamicType2Service::filterHistoricalPositions($plan, $dynamic['params'], $codesArr, $currentKjQiHao, $nextQiHao);
+                    continue 2;
             }
             if(empty($codes)){
                 $codes = $allCodes;
@@ -227,6 +233,11 @@ class DynamicFilterService extends BaseService {
         #p(['counts'=>count($codesArr), 'codesArr'=>$codesArr]);
 
         return $codesArr;
+    }
+
+    public static function hasHistoricalPositionFilter(array $dynamicTypes): bool
+    {
+        return in_array(self::MATCH_HISTORICAL_POSITIONS, array_column($dynamicTypes, 'type'));
     }
 
     private static function getFilterDesc($type): array

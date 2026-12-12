@@ -1,12 +1,4 @@
 <style>
-.tooltip {
-    display: none;
-    position: absolute;
-    background-color: yellow;
-    padding: 5px;
-    border: 1px solid #ccc;
-    z-index: 1000; /* 确保 tooltip 在最上面 */
-}
 input::placeholder {
     color: #999; /* 更改 placeholder 文字颜色 */
     opacity: 1;  /* 提高可见度 */
@@ -25,16 +17,62 @@ input:focus {
 .help-block{
     margin-bottom: -9px;
 }
+#filterDynamic1Content .dynamic-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+    gap: 6px 16px;
+}
+.dynamic-filter-grid > label {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+.dynamic-filter-grid input[type="checkbox"] {
+    flex: none;
+}
+.dynamic-filter-option {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    padding: 4px 6px;
+    border: 2px solid transparent;
+    border-radius: 5px;
+}
+.dynamic-filter-option .form-group {
+    margin: 0;
+}
+.dynamic-filter-option.is-viewing {
+    border-color: #1672bd;
+    background: #e5f3ff;
+    color: #13395b;
+}
+.dynamic-filter-option.is-viewing label {
+    color: inherit;
+}
+.dynamic-filter-option.is-viewing .show-modal-btn {
+    background: #155d96;
+    border-color: #155d96;
+    color: #fff;
+}
 </style>
-<?
-$dynamics = array_column(\backend\service\numbers\DynamicFilterService::DYNAMIC_FILTER_TYPES, null, 'type');
+<?php
+use yii\helpers\Html;
+use backend\service\numbers\DynamicFilterService;
+
+$dynamics = array_column(DynamicFilterService::DYNAMIC_FILTER_TYPES, null, 'type');
 ?>
 <!-- 动态过滤1 -->
 <div class="row" style="border-width:2px;margin-top:3px;border-style:solid;border-color: #da4f49;">
     <div class="col-lg-10 col-xs-12">
-        <button type="button" class="btn btn-default" id="toggleFilterDynamic1">动态过滤1 <span class="glyphicon glyphicon-chevron-down"></span></button>
+        <button type="button" class="btn btn-default" id="toggleFilterDynamic1" aria-controls="filterDynamic1Content" aria-expanded="false">动态过滤1 <span class="glyphicon glyphicon-chevron-down"></span></button>
         <div id="filterDynamic1Content" style="display: none;">
-            <?= $form->field($model, 'filter_dynamic_types')->checkboxList($filter_dynamic_typesArr)->label('动态过滤1（1234分别代表：千百十个） <span id="tag_filter_dynamic_type" class="glyphicon glyphicon-comment"></span>') ?>
+            <?= $form->field($model, 'filter_dynamic_types')->checkboxList($filter_dynamic_typesArr, [
+                'class' => 'dynamic-filter-grid',
+                'separator' => "\n",
+            ])->label('动态过滤1（1234分别代表：千百十个） <span id="tag_filter_dynamic_type" class="glyphicon glyphicon-comment"></span>') ?>
         </div>
     </div>
 </div>
@@ -42,50 +80,41 @@ $dynamics = array_column(\backend\service\numbers\DynamicFilterService::DYNAMIC_
 <!-- 动态过滤2 -->
 <div class="row" style="border-width:2px;margin-top:3px;border-style:solid;border-color: #da4f49;">
     <div class="col-lg-10 col-xs-12">
-        <button type="button" class="btn btn-default" id="toggleFilterDynamic2">动态过滤2 <span class="glyphicon glyphicon-chevron-down"></span></button>
+        <button type="button" class="btn btn-default" id="toggleFilterDynamic2" aria-controls="filterDynamic2Content" aria-expanded="false">动态过滤2 <span class="glyphicon glyphicon-chevron-down"></span></button>
         <div id="filterDynamic2Content" style="display: none;">
             <label>动态过滤2（1234分别代表：千百十个）：</label>
             <?php foreach ($filter_dynamic_types2 as $key=>$value): ?>
-                <?php if(empty($value['playway']) OR in_array($playway, $value['playway'])): ?>
-                    <div style="display: flex; align-items: center;">
+                <?php $definition = $dynamics[$value['type']]; ?>
+                <?php if (empty($definition['playway']) || in_array($playway, $definition['playway'])): ?>
+                    <div class="dynamic-filter-option">
                         <div style="margin-right: 2px;padding-top: 3px">
                             <?= $form->field($model, "filter_dynamic_types2[".$key."][type]")->checkbox([
                                 'value'=>$value['type'],
-                                'label' => $value['label'],
+                                'label' => $definition['label'],
                                 'labelOptions' => [
                                     'style' => 'display:inline;',
-                                    'title' => $value['desc'],
+                                    'title' => strip_tags($definition['desc']),
                                 ],
-                                'title' => $value['desc'],
-                                'alt' => $value['desc'],
                             ])->label(false) ?>
                         </div>
-                        <div class="tooltip" style="display:none; position:absolute; background-color:yellow; padding:5px; border:1px solid #ccc;"><?=$value['desc']?></div>
-                        <input type="hidden" name="UserSysPlans[filter_dynamic_types2][<?= $key ?>][label]" value="<?= htmlspecialchars($value['label'], ENT_QUOTES) ?>">
-                        <?php foreach ($value['params'] as $k2 => $v2): ?>
-                            <?php if ($k2 === '__empty'): continue; endif; ?>
-                            <input type="text" id="input_<?= $key.'_'.$k2 ?>" name="UserSysPlans[filter_dynamic_types2][<?= $key ?>][params][<?= $k2 ?>]" style="width: 40px; margin: -2px 2px;" placeholder="<?= $k2 ?>" value="<?= $v2 ?>">
+                        <input type="hidden" name="UserSysPlans[filter_dynamic_types2][<?= $key ?>][label]" value="<?= Html::encode($definition['label']) ?>">
+                        <?php foreach ($definition['params'] as $param => $default): ?>
+                            <?= Html::textInput("UserSysPlans[filter_dynamic_types2][$key][params][$param]", $value['params'][$param] ?? $default, [
+                                'id' => 'input_'.$key.'_'.$param,
+                                'placeholder' => $param,
+                                'aria-label' => $definition['label'].' '.$param,
+                                'style' => $definition['type'] === DynamicFilterService::MATCH_HISTORICAL_POSITIONS && $param === 'x'
+                                    ? 'width: 15ch; max-width: 100%' : 'width: 40px',
+                            ]) ?>
                         <?php endforeach; ?>
-                        <?php if (empty($value['params']) || array_key_exists('__empty', $value['params'])): ?>
+                        <?php if (empty($definition['params'])): ?>
                             <input type="hidden" name="UserSysPlans[filter_dynamic_types2][<?= $key ?>][params][__empty]" value="">
                         <?php endif; ?>
-                        <?php if (true OR !empty($dynamics[$value['type']]['img']) OR !empty($dynamics[$value['type']]['is_show'])): ?>
-                            <button
-                                    type="button"
-                                    class="btn btn-info btn-xs show-modal-btn" style="margin-left: 5px;"
-                                    data-label="<?= htmlspecialchars($dynamics[$value['type']]['label'], ENT_QUOTES) ?>"
-                                    data-desc="<?= htmlspecialchars(
-                                        '描述：'
-                                        . ($value['params']['x'] ? ' [x:' . $value['params']['x'] . ']' : '')
-                                        . ($value['params']['y'] ? '、[y:' . $value['params']['y'] . ']' : '')
-                                        . ($value['params']['z'] ? '、[z:' . $value['params']['z'] . ']' : '')
-                                        . ($value['params']['h'] ? '、[h:' . $value['params']['h'] . ']' : '')
-                                        . $dynamics[$value['type']]['desc'],
-                                        ENT_QUOTES
-                                    ) ?>"
-                                    data-img="<?= htmlspecialchars($dynamics[$value['type']]['img'], ENT_QUOTES) ?>"
-                            >查看</button>
-                        <?php endif; ?>
+                        <button type="button" class="btn btn-info btn-xs show-modal-btn"
+                                aria-haspopup="dialog" aria-controls="dynamicModal"
+                                data-label="<?= Html::encode($definition['label']) ?>"
+                                data-desc="<?= Html::encode($definition['desc']) ?>"
+                                data-img="<?= Html::encode($definition['img'] ?? '') ?>">查看</button>
                     </div>
                 <?php endif; ?>
             <?php endforeach; ?>
@@ -104,6 +133,7 @@ $dynamics = array_column(\backend\service\numbers\DynamicFilterService::DYNAMIC_
             </div>
             <div class="modal-body">
                 <!-- 动态填充内容 -->
+                <p id="modalDynamicParams" hidden></p>
                 <p id="modalDesc"></p>
                 <img id="modalImage" src="" alt="详情图片" style="max-width: 100%; height: auto; display: none;">
             </div>
@@ -184,45 +214,28 @@ $dynamics = array_column(\backend\service\numbers\DynamicFilterService::DYNAMIC_
 </div>
 <script>
 $(function () {
-    // 动态过滤1 - 展开/折叠（带滑动特效）
-    $('#toggleFilterDynamic1').click(function() {
-        $('#filterDynamic1Content').slideToggle('fast');
-        $(this).find('span').toggleClass('glyphicon-chevron-down glyphicon-chevron-up');
+    $('#toggleFilterDynamic1, #toggleFilterDynamic2').each(function () {
+        var button = $(this);
+        var panel = $('#' + button.attr('aria-controls'));
+
+        function setExpanded(expanded, animate) {
+            button.attr('aria-expanded', String(expanded));
+            button.find('.glyphicon')
+                .toggleClass('glyphicon-chevron-down', !expanded)
+                .toggleClass('glyphicon-chevron-up', expanded);
+            panel.stop(true, true);
+            if (animate) {
+                panel[expanded ? 'slideDown' : 'slideUp']('fast');
+            } else {
+                panel.toggle(expanded);
+            }
+        }
+
+        setExpanded(panel.find('input[type="checkbox"]:checked').length > 0, false);
+        button.on('click', function () {
+            setExpanded(button.attr('aria-expanded') !== 'true', true);
+        });
     });
-
-    // 动态过滤2 - 展开/折叠（带滑动特效）
-    $('#toggleFilterDynamic2').click(function() {
-        $('#filterDynamic2Content').slideToggle('fast');
-        $(this).find('span').toggleClass('glyphicon-chevron-down glyphicon-chevron-up');
-    });
-
-    // 动态过滤1 - 根据复选框选中状态自动展开/折叠
-    $('input[name="UserSysPlans[filter_dynamic_types][]"]').change(function() {
-        if ($('input[name="UserSysPlans[filter_dynamic_types][]"]:checked').length > 0) {
-            $('#filterDynamic1Content').slideDown('fast');
-        } else {
-            $('#filterDynamic1Content').slideUp('fast');
-        }
-    }).trigger('change');
-
-    // 动态过滤2 - 根据复选框选中状态自动展开/折叠
-    $('input[name^="UserSysPlans[filter_dynamic_types2]"]').change(function() {
-        if ($('input[name^="UserSysPlans[filter_dynamic_types2]"]:checked').length > 0) {
-            $('#filterDynamic2Content').slideDown('fast');
-        } else {
-            $('#filterDynamic2Content').slideUp('fast');
-        }
-    }).trigger('change');
-
-    // 动态过滤2复选框hover提示
-    $('input[type="checkbox"][name^="UserSysPlans[filter_dynamic_types2]"]').hover(
-        function() {
-            $(this).closest('div').find('.tooltip').fadeIn();
-        },
-        function() {
-            $(this).closest('div').find('.tooltip').fadeOut();
-        }
-    );
 
     // 动态过滤类型说明弹窗
     $('#tag_filter_dynamic_type').click(function () {
@@ -230,19 +243,31 @@ $(function () {
     });
 
     // "查看详情"按钮 - 弹窗展示过滤类型说明
-    $('.show-modal-btn').click(function () {
-        var title = $(this).data('label');
-        var desc = $(this).data('desc');
-        var imgUrl = $(this).data('img');
+    var selectedOption = $();
+    var modal = $('#dynamicModal');
+    $('#filterDynamic2Content .show-modal-btn').on('click', function () {
+        var button = $(this);
+        var imgUrl = button.attr('data-img');
+        selectedOption.removeClass('is-viewing');
+        selectedOption = button.closest('.dynamic-filter-option').addClass('is-viewing');
+        var params = selectedOption.find('input[type="text"]').map(function () {
+            var value = $(this).val().trim();
+            return value ? this.placeholder + '=' + value : null;
+        }).get();
 
-        $('#dynamicModalLabel').text(title);
-        $('#modalDesc').html(desc);
+        $('#dynamicModalLabel').text(button.attr('data-label'));
+        $('#modalDynamicParams').text(params.join(' · ')).prop('hidden', params.length === 0);
+        $('#modalDesc').html(button.attr('data-desc'));
         if (imgUrl) {
             $('#modalImage').attr('src', imgUrl).show();
         } else {
             $('#modalImage').hide();
         }
-        $('#dynamicModal').modal('show');
+        modal.modal('show');
+    });
+    modal.on('hidden.bs.modal', function () {
+        selectedOption.removeClass('is-viewing').find('.show-modal-btn').trigger('focus');
+        selectedOption = $();
     });
 });
 </script>

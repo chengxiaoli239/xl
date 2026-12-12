@@ -25,6 +25,8 @@ use backend\models\TzSystemsUsers;
 use backend\models\TzTypes;
 use backend\models\UserCustomPlans;
 use backend\models\UserSysPlans;
+use backend\service\numbers\DynamicFilterService;
+use backend\service\numbers\DynamicType2Service;
 use backend\service\plans\PlanSinglesService;
 use common\models\AdminModel;
 use common\models\base\BaseModel;
@@ -507,6 +509,17 @@ class UserSysPlansService extends BaseService {
             foreach ($UserSysPlans['filter_dynamic_types2'] as $k=>$filter_dynamic_type2){
                 if($filter_dynamic_type2['type'] == 0){
                     unset($UserSysPlans['filter_dynamic_types2'][$k]);
+                } elseif ((int)$filter_dynamic_type2['type'] === DynamicFilterService::MATCH_HISTORICAL_POSITIONS) {
+                    if ((int)$playway !== 3) {
+                        throw_info('剔除前x位y期一致的直码仅支持四定');
+                    }
+                    try {
+                        $UserSysPlans['filter_dynamic_types2'][$k]['params'] = DynamicType2Service::normalizeHistoricalPositionParams(
+                            (array)($filter_dynamic_type2['params'] ?? [])
+                        );
+                    } catch (\InvalidArgumentException $exception) {
+                        throw_info($exception->getMessage());
+                    }
                 }
             }
             $tmpFilter['filter_dynamic_types2'] = $UserSysPlans['filter_dynamic_types2'];
