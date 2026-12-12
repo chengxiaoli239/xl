@@ -80,12 +80,8 @@ abstract class CommonJob extends BaseObject implements JobInterface, RetryableJo
         var_dump("进入队列:{$this->queueId}");
         $log = QueueLog::find()->andWhere(['id'=>$this->queueId])->limit(1)->one();
         if (empty($log)) {
-            sleep(10);
-            $log = QueueLog::find()->andWhere(['id'=>$this->queueId])->limit(1)->one();
-            if (empty($log)) {
-                Tool_Common::log('/queue/exception', 'info', '队列异常', "找不到队列日志:".$this->queueId);
-                return true;
-            }
+            Tool_Common::log('/queue/exception', 'info', '队列异常', "找不到队列日志:".$this->queueId);
+            return true;
         }
         //处理成功不处理
         if ($log['status'] == QueueLog::STATUS_SUCCESS) {

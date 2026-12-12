@@ -15,13 +15,20 @@ use common\tools\Common;
 
 class QueueService extends BaseService
 {
+    public function getDefaultTimeRange(): string
+    {
+        return date('Y-m-d H:i:s', time() - 3600) . ' ~ ' . date('Y-m-d H:i:s');
+    }
+
     public function getOptions()
     {
         $options = Common::getWithCache('queue:name_options', function() {
-            $options = QueueLog::find()->select('name,job_class')
+            $options = QueueLog::find()
+                ->select(['name', 'job_class' => new \yii\db\Expression('MAX(job_class)')])
+                ->where(['>=', 'create_time', date('Y-m-d H:i:s', time() - 3600)])
                 ->groupBy('name')->asArray()->all();
             return $options;
-        }, 600);
+        }, 3600);
         $options = json_decode($options , true);
 
         array_multisort(array_column($options, 'name'), SORT_DESC, $options);
@@ -33,6 +40,10 @@ class QueueService extends BaseService
 
     public function getList($params)
     {
+        if (empty($params['create_time'])) {
+            $params['create_time'] = $this->getDefaultTimeRange();
+        }
+
         list($page, $pageSize, $offset) = Common::getPageParams($params);
         $data = $this->getListQuery($params)
             ->offset($offset)

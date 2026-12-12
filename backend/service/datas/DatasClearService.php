@@ -9,6 +9,7 @@ class DatasClearService extends BaseService{
 
     private const EXPIRED_BET_DATA_BATCH_SIZE = 500;
     private const EXPIRED_BET_DATA_LOCK_NAME = 'xl:expired-bet-data-cleanup';
+    private const EXPIRED_QUEUE_LOG_MAX_BATCHES_PER_RUN = 1;
 
     /**
      * 分批清理前天及更早的投注记录，保留昨天和今天的数据。
@@ -42,8 +43,12 @@ class DatasClearService extends BaseService{
 
         $deleted = [];
         $startedAt = microtime(true);
+        $previousLockWaitTimeout = null;
 
         try {
+            $previousLockWaitTimeout = (int)$db->createCommand(
+                'SELECT @@SESSION.innodb_lock_wait_timeout'
+            )->queryScalar();
             $db->createCommand('SET SESSION innodb_lock_wait_timeout = 5')->execute();
             $targets = [
                 'betting_records' => 'create_time',
@@ -58,12 +63,19 @@ class DatasClearService extends BaseService{
                     $batchSize
                 );
             }
+            $queueLogResult = self::deleteExpiredQueueLogsInBatches(
+                $cutoffTime,
+                $batchSize,
+                self::EXPIRED_QUEUE_LOG_MAX_BATCHES_PER_RUN
+            );
+            $deleted['queue_log'] = $queueLogResult['deleted'];
 
             $result = [
                 'status' => 200,
                 'msg' => '过期投注数据清理完成',
                 'cutoff_time' => $cutoffTime,
                 'deleted' => $deleted,
+                'queue_log_has_more' => $queueLogResult['has_more'],
                 'elapsed_seconds' => round(microtime(true) - $startedAt, 2),
             ];
             Tool_Common::log('/datas/'.__FUNCTION__, 'INFO', '清理过期投注数据', $result);
@@ -77,6 +89,18 @@ class DatasClearService extends BaseService{
             ]);
             throw $exception;
         } finally {
+            if ($previousLockWaitTimeout !== null) {
+                try {
+                    $db->createCommand(
+                        'SET SESSION innodb_lock_wait_timeout = ' . max(1, $previousLockWaitTimeout)
+                    )->execute();
+                } catch (\Throwable $exception) {
+                    Tool_Common::log('/datas/'.__FUNCTION__, 'ERR', '恢复数据库锁等待超时失败', [
+                        'err_msg' => $exception->getMessage(),
+                    ]);
+                }
+            }
+
             try {
                 $db->createCommand(
                     'SELECT RELEASE_LOCK(:lockName)',
@@ -136,6 +160,109 @@ class DatasClearService extends BaseService{
         }
 
         return $deleted;
+    }
+
+    /**
+     * Remove queue logs older than the retention cutoff in bounded batches.
+     *
+     * @param string $cutoffTime
+     * @param int $batchSize
+     * @return array
+     */
+    public static function clearExpiredQueueLogBatch(string $cutoffTime, int $batchSize = self::EXPIRED_BET_DATA_BATCH_SIZE): array
+    {
+        $db = \Yii::$app->db;
+        $batchSize = max(1, min($batchSize, 5000));
+        $hasLock = (int)$db->createCommand(
+            'SELECT GET_LOCK(:lockName, 0)',
+            [':lockName' => self::EXPIRED_BET_DATA_LOCK_NAME]
+        )->queryScalar();
+
+        if ($hasLock !== 1) {
+            return [
+                'status' => 409,
+                'msg' => '清理任务正在执行，本次跳过',
+                'cutoff_time' => $cutoffTime,
+                'deleted' => 0,
+                'queue_log_has_more' => true,
+            ];
+        }
+
+        $previousLockWaitTimeout = null;
+
+        try {
+            $previousLockWaitTimeout = (int)$db->createCommand(
+                'SELECT @@SESSION.innodb_lock_wait_timeout'
+            )->queryScalar();
+            $db->createCommand('SET SESSION innodb_lock_wait_timeout = 5')->execute();
+            $result = self::deleteExpiredQueueLogsInBatches(
+                $cutoffTime,
+                $batchSize,
+                self::EXPIRED_QUEUE_LOG_MAX_BATCHES_PER_RUN
+            );
+
+            return [
+                'status' => 200,
+                'msg' => '过期队列日志分批清理完成',
+                'cutoff_time' => $cutoffTime,
+                'deleted' => $result['deleted'],
+                'queue_log_has_more' => $result['has_more'],
+            ];
+        } finally {
+            if ($previousLockWaitTimeout !== null) {
+                try {
+                    $db->createCommand(
+                        'SET SESSION innodb_lock_wait_timeout = ' . max(1, $previousLockWaitTimeout)
+                    )->execute();
+                } catch (\Throwable $exception) {
+                    Tool_Common::log('/datas/'.__FUNCTION__, 'ERR', '恢复数据库锁等待超时失败', [
+                        'err_msg' => $exception->getMessage(),
+                    ]);
+                }
+            }
+
+            try {
+                $db->createCommand(
+                    'SELECT RELEASE_LOCK(:lockName)',
+                    [':lockName' => self::EXPIRED_BET_DATA_LOCK_NAME]
+                )->queryScalar();
+            } catch (\Throwable $exception) {
+                Tool_Common::log('/datas/'.__FUNCTION__, 'ERR', '释放清理锁失败', [
+                    'err_msg' => $exception->getMessage(),
+                ]);
+            }
+        }
+    }
+
+    private static function deleteExpiredQueueLogsInBatches(string $cutoffTime, int $batchSize, int $maxBatches): array
+    {
+        $db = \Yii::$app->db;
+        $table = $db->quoteTableName($db->tablePrefix . 'queue_log');
+        $deleted = 0;
+        $batches = 0;
+
+        do {
+            $affected = $db->createCommand(
+                "DELETE FROM {$table}
+                 WHERE create_time < :cutoffTime
+                 ORDER BY create_time, id
+                 LIMIT {$batchSize}",
+                [
+                    ':cutoffTime' => $cutoffTime,
+                ]
+            )->execute();
+            $deleted += $affected;
+            $batches++;
+
+            if ($affected === $batchSize && $batches < $maxBatches) {
+                usleep(100000);
+            }
+        } while ($affected === $batchSize && $batches < $maxBatches);
+
+        return [
+            'deleted' => $deleted,
+            'has_more' => $affected === $batchSize,
+        ];
     }
 
     /**
