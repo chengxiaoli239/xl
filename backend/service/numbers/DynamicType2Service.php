@@ -1678,7 +1678,7 @@ class DynamicType2Service extends BaseService {
         list($currentKjQiHao, $nextQiHao) = QihaoService::getKjQiHao($lottery_type);
 
         $params = $dynamic['params'];
-        $positionGroups = self::normalizeFilter30PositionGroups($params['x'], (int)$playway);
+        $positionGroups = self::normalizeFilter30PositionGroups($params['x'] ?? '', (int)$playway);
         $periods = filter_var($params['y'] ?? null, FILTER_VALIDATE_INT, [
             'options' => ['min_range' => 1, 'max_range' => 10000],
         ]);

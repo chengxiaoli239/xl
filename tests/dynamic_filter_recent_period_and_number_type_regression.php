@@ -312,7 +312,7 @@ $fourPositionCodes = DynamicType2Service::buildFilter30Codes(
 if ($fourPositionCodes !== ['4,9,3,6', '5,9,3,6']) {
     throw new RuntimeException('开奖号45936按1345、2345位置提取应为4936、5936');
 }
-foreach (['1345,,2345', '1155', '1234,234'] as $invalidPositionGroups) {
+foreach (['', '1345,,2345', '1155', '1234,234'] as $invalidPositionGroups) {
     try {
         DynamicType2Service::normalizeFilter30PositionGroups($invalidPositionGroups, 3);
         throw new RuntimeException('应拒绝重复位置、空组合或长度不匹配的位置组合');
