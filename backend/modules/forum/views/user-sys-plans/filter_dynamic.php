@@ -103,9 +103,15 @@ $dynamics = array_column(DynamicFilterService::DYNAMIC_FILTER_TYPES, null, 'type
                                 'id' => 'input_'.$key.'_'.$param,
                                 'placeholder' => $param,
                                 'aria-label' => $definition['label'].' '.$param,
-                                'style' => $definition['type'] === DynamicFilterService::MATCH_HISTORICAL_POSITIONS && $param === 'x'
+                                'data-filter-type' => (int)$definition['type'],
+                                'data-filter-param' => $param,
+                                'data-playway' => (int)$playway,
+                                'style' => in_array($definition['type'], [30, DynamicFilterService::MATCH_HISTORICAL_POSITIONS], true) && $param === 'x'
                                     ? 'width: 15ch; max-width: 100%' : 'width: 40px',
                             ]) ?>
+                            <?php if ((int)$definition['type'] === 30 && $param === 'x'): ?>
+                                <span class="filter-position-error" aria-live="polite" style="display:none;color:#b42318;width:100%"></span>
+                            <?php endif; ?>
                         <?php endforeach; ?>
                         <?php if (empty($definition['params'])): ?>
                             <input type="hidden" name="UserSysPlans[filter_dynamic_types2][<?= $key ?>][params][__empty]" value="">
@@ -264,6 +270,70 @@ $(function () {
             $('#modalImage').hide();
         }
         modal.modal('show');
+    });
+
+    function validateRecentPositionInput(input) {
+        var field = $(input);
+        if (parseInt(field.attr('data-filter-type'), 10) !== 30) {
+            return true;
+        }
+        var option = field.closest('.dynamic-filter-option');
+        var enabled = option.find('input[type="checkbox"]').is(':checked');
+        var value = field.val();
+        if (value.indexOf('，') !== -1) {
+            var cursor = input.selectionStart;
+            value = value.replace(/，/g, ',');
+            field.val(value);
+            input.setSelectionRange(Math.min(cursor, value.length), Math.min(cursor, value.length));
+        }
+
+        var playway = parseInt(field.attr('data-playway'), 10);
+        var positionCount = playway + 1;
+        var maximumPosition = playway === 3 ? 5 : 4;
+        var groups = value.split(',');
+        var valid = groups.length > 0 && groups.every(function (group) {
+            group = group.trim();
+            return group.length === positionCount
+                && new RegExp('^[1-' + maximumPosition + ']{' + positionCount + '}$').test(group)
+                && new Set(group).size === positionCount;
+        });
+        var message = '';
+        if (!valid && (enabled || value.trim() !== '')) {
+            message = value.indexOf('、') !== -1
+                ? '位置之间请用逗号分隔，中文顿号“、”不支持。中文逗号“，”会自动转换。'
+                : '位置组合格式不正确，每组需填' + positionCount + '个不重复的位置，例如' + (positionCount === 4 ? '1345,2345' : '123') + '。';
+        }
+        field[0].setCustomValidity(enabled ? message : '');
+        option.find('.filter-position-error').text(message).toggle(!!message);
+        return valid;
+    }
+
+    $('#filterDynamic2Content input[type="text"][data-filter-type="30"][data-filter-param="x"]').on('input change', function () {
+        validateRecentPositionInput(this);
+    });
+    $('#filterDynamic2Content input[type="checkbox"]').on('change', function () {
+        $(this).closest('.dynamic-filter-option').find('input[type="text"][data-filter-type="30"][data-filter-param="x"]').each(function () {
+            validateRecentPositionInput(this);
+        });
+    });
+    $('#filterDynamic2Content input[type="text"][data-filter-type="30"][data-filter-param="x"]').each(function () {
+        validateRecentPositionInput(this);
+    });
+    $('#filterDynamic2Content').closest('form').on('submit', function (event) {
+        var invalid = false;
+        $('#filterDynamic2Content input[type="text"][data-filter-type="30"][data-filter-param="x"]').each(function () {
+            var field = $(this);
+            if (field.closest('.dynamic-filter-option').find('input[type="checkbox"]').is(':checked')
+                && !validateRecentPositionInput(this)) {
+                invalid = true;
+            }
+        });
+        if (invalid) {
+            event.preventDefault();
+            $('#filterDynamic2Content input[type="text"][data-filter-type="30"][data-filter-param="x"]').filter(function () {
+                return !this.checkValidity();
+            }).first().trigger('focus')[0].reportValidity();
+        }
     });
     modal.on('hidden.bs.modal', function () {
         selectedOption.removeClass('is-viewing').find('.show-modal-btn').trigger('focus');

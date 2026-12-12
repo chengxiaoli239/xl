@@ -1678,8 +1678,13 @@ class DynamicType2Service extends BaseService {
         list($currentKjQiHao, $nextQiHao) = QihaoService::getKjQiHao($lottery_type);
 
         $params = $dynamic['params'];
-        $positions = str_split($params['x']); // 将位置字符串转换为数组
-        $periods = (int)$params['y']; // 要过滤的期数
+        $positionGroups = self::normalizeFilter30PositionGroups($params['x'], (int)$playway);
+        $periods = filter_var($params['y'] ?? null, FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1, 'max_range' => 10000],
+        ]);
+        if ($periods === false) {
+            throw new \InvalidArgumentException('过滤期数y请输入1–10000之间的整数。');
+        }
 
         // 获取最近y期的开奖数据
         $recentDraws = SscKjData::find()
@@ -1689,18 +1694,22 @@ class DynamicType2Service extends BaseService {
             ->asArray()
             ->all();
 
-        // 构建要过滤的号码数组
-        $filterCodes = [];
-        foreach ($recentDraws as $draw) {
-            $codeParts = [];
-            foreach ($positions as $pos) {
-                $codeParts[] = $draw['code'.$pos];
+        // Build historical codes for each selected position combination.
+        $filterConditions = ['OR'];
+        if ($playway === 3) {
+            $filterCodes = self::buildFilter30Codes($recentDraws, $positionGroups);
+        } else {
+            $filterCodes = [];
+            foreach ($recentDraws as $draw) {
+                foreach ($positionGroups as $positions) {
+                    $condition = ['AND'];
+                    foreach ($positions as $position) {
+                        $condition[] = ['=', 'code_'.$position, $draw['code'.$position]];
+                    }
+                    $filterConditions[] = $condition;
+                }
             }
-            $filterCodes[] = implode(',', $codeParts); // 使用逗号连接数字
         }
-
-        // 构建查询条件
-        $where = ['NOT IN', 'code', $filterCodes];
 
         // 根据玩法类型构建查询
         $query = (new \yii\db\Query())
@@ -1708,20 +1717,14 @@ class DynamicType2Service extends BaseService {
             ->from('lt_num4_type')
             ->where(['code_type' => $playway+1]);
 
-        // 如果是定位玩法，需要特殊处理
         if ($playway == 1 || $playway == 2) {
-            $where = ['OR'];
-            foreach ($filterCodes as $code) {
-                $codeParts = explode(',', $code);
-                $condition = ['AND'];
-                foreach ($positions as $index => $pos) {
-                    $condition[] = ['=', 'code_'.$pos, $codeParts[$index]];
-                }
-                $where[] = $condition;
+            if (count($filterConditions) > 1) {
+                $query->andWhere(['NOT', $filterConditions]);
             }
-            $query->andWhere(['NOT', $where]);
         } else {
-            $query->andWhere($where);
+            if ($filterCodes) {
+                $query->andWhere(['NOT IN', 'code', $filterCodes]);
+            }
         }
 
         // 执行查询
@@ -1729,10 +1732,69 @@ class DynamicType2Service extends BaseService {
         $codes = ArrayHelper::getColumn($results, 'code');
 
         // 添加下注描述
-        $betDesc = $filterDesc['desc'].":过滤第".$params['x']."位最近".$periods."期直码";
+        $betDesc = ($filterDesc['desc'] ?? '过滤x位最新y期直码').":过滤位置组合".implode(',', array_map(
+            static function (array $positions): string { return implode('', $positions); },
+            $positionGroups
+        ))."最近".$periods."期直码";
         NumCodeService::addBetDescRand($plan->id, $nextQiHao, $betDesc);
 
         return $codes;
+    }
+
+    /** @return int[][] */
+    public static function normalizeFilter30PositionGroups($value, int $playway): array
+    {
+        if (!is_scalar($value)) {
+            throw new \InvalidArgumentException('位置组合必须是文本，例如1345,2345。');
+        }
+        $value = (string)$value;
+        if (strpos($value, '、') !== false) {
+            throw new \InvalidArgumentException('中文顿号“、”不支持，请使用逗号“,”分隔位置组合。中文逗号“，”可在保存时自动规范。');
+        }
+        $groups = preg_split('/\\s*[,，]\\s*/u', trim($value));
+        $positionCount = $playway + 1;
+        $maximumPosition = $playway === 3 ? 5 : 4;
+        if (!$groups || !in_array($playway, [1, 2, 3], true)) {
+            throw new \InvalidArgumentException('位置组合不能为空，且必须与当前玩法位数一致。');
+        }
+
+        $normalized = [];
+        foreach ($groups as $group) {
+            $group = trim($group);
+            if ($group === '' || strlen($group) !== $positionCount || !preg_match('/^[1-'.$maximumPosition.']+$/', $group)
+                || count(array_unique(str_split($group))) !== $positionCount) {
+                throw new \InvalidArgumentException('位置组合请填写不重复的1–'.$maximumPosition.'位数字，且每组'.$positionCount.'位，例如'.($positionCount === 4 ? '1345,2345' : '123').'。');
+            }
+            $normalized[] = array_map('intval', str_split($group));
+        }
+
+        return array_values(array_unique($normalized, SORT_REGULAR));
+    }
+
+    public static function normalizeFilter30PositionValue($value, int $playway): string
+    {
+        $groups = self::normalizeFilter30PositionGroups($value, $playway);
+        return implode(',', array_map(
+            static function (array $positions): string { return implode('', $positions); },
+            $groups
+        ));
+    }
+
+    /** @return string[] */
+    public static function buildFilter30Codes(array $draws, array $positionGroups): array
+    {
+        $codes = [];
+        foreach ($draws as $draw) {
+            foreach ($positionGroups as $positions) {
+                $digits = [];
+                foreach ($positions as $position) {
+                    $digits[] = $draw['code'.$position];
+                }
+                $codes[] = implode(',', $digits);
+            }
+        }
+
+        return array_values(array_unique($codes));
     }
 
     /** Filter full straight codes that appeared in the most recent x draws. */

@@ -520,6 +520,22 @@ class UserSysPlansService extends BaseService {
                     } catch (\InvalidArgumentException $exception) {
                         throw_info($exception->getMessage());
                     }
+                } elseif ((int)$filter_dynamic_type2['type'] === 30) {
+                    try {
+                        $UserSysPlans['filter_dynamic_types2'][$k]['params']['x'] = DynamicType2Service::normalizeFilter30PositionValue(
+                            $filter_dynamic_type2['params']['x'] ?? '',
+                            (int)$playway
+                        );
+                    } catch (\InvalidArgumentException $exception) {
+                        throw_info($exception->getMessage());
+                    }
+                    $periods = filter_var($filter_dynamic_type2['params']['y'] ?? null, FILTER_VALIDATE_INT, [
+                        'options' => ['min_range' => 1, 'max_range' => 10000],
+                    ]);
+                    if ($periods === false) {
+                        throw_info('过滤期数y请输入1–10000之间的整数。');
+                    }
+                    $UserSysPlans['filter_dynamic_types2'][$k]['params']['y'] = $periods;
                 }
             }
             $tmpFilter['filter_dynamic_types2'] = $UserSysPlans['filter_dynamic_types2'];

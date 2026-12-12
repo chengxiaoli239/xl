@@ -1209,7 +1209,7 @@ abstract class BetService extends BaseBetService {
         $filterDynamicTypes2 = $codes_hz_data['filter_dynamic_types2'] ?? [];
         if(is_array($filterDynamicTypes2) && !empty($filterDynamicTypes2)){
             $filter_dynamic_codes2 = DynamicFilterService::getFilterDynamic2($plan);
-            if(!empty($filter_dynamic_codes2) || DynamicFilterService::hasHistoricalPositionFilter($filterDynamicTypes2)){
+            if(!empty($filter_dynamic_codes2) || DynamicFilterService::hasStrictEmptyResultFilter($filterDynamicTypes2)){
                 $codesArr = array_intersect($codesArr, $filter_dynamic_codes2); # 返回$codesArr和$filter_dynamic_codes交集
             }
         }

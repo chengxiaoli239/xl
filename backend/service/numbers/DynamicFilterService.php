@@ -5,6 +5,7 @@ use backend\models\Num4Type;
 use backend\service\BaseService;
 use common\service\cache\CacheKeyService;
 use common\service\ssc\QihaoService;
+use common\tools\Tool_Common;
 use yii\helpers\ArrayHelper;
 use yii\helpers\Json;
 
@@ -45,7 +46,7 @@ class DynamicFilterService extends BaseService {
         ['type'=>28, 'label'=>'x位或y位或z位上n配数大小互排及该位置号码则中', 'params'=>['x'=>'', 'y'=>'', 'z'=>'', 'n'=>''], 'desc'=>"配数大小互排及该位置号码，意思是：比如3，则对应的是567893，比如开：2345，x:123、y:234， n：2则下一把：<br>1、第123位或234位，其中只要某个位置组合出现2个对应的号码则中奖<br>2、其中x、y、z可以只填其中一个或多个", 'playway'=>[3]],
         ['type'=>29, 'label'=>'x位或y位或z位上n配数大小互排及该位置号码则不中', 'params'=>['x'=>'', 'y'=>'', 'z'=>'', 'n'=>''], 'desc'=>"配数大小互排及该位置号码，意思是：比如3，则对应的是567893，比如开：2345，x:123、y:234， n：2则下一把：<br>1、第123位或234位，其中只要某个位置组合出现2个对应的号码则中奖<br>2、其中x、y、z可以只填其中一个或多个", 'playway'=>[3]],
         ['type'=>27, 'label'=>'排除x位最近n个码的复试', 'params'=>['x'=>'', 'n'=>''], 'desc'=>"排除x位最近n个码的复试：<br>x:1，n:6，则千位取最近6个号码的复试号码过滤掉<br>x:12，n:6，则千位和百位各取最近6个号码的复试号码过滤掉", 'playway'=>[3]],
-        ['type'=>30, 'label'=>'过滤x位最新y期直码', 'params'=>['x'=>'', 'y'=>''], 'desc'=>"过滤指定位置最新y期的直码：<br>1、x可以灵活组合位置，如：1234、2345、1345等四位组合，或123、234等三位组合<br>2、y表示要过滤的期数，如y:5表示过滤最近5期的直码<br>3、比如x:123，y:3，则过滤第1、2、3位最近3期开过的直码", 'playway'=>[1, 2, 3]],
+        ['type'=>30, 'label'=>'过滤x位最新y期直码', 'params'=>['x'=>'', 'y'=>''], 'desc'=>"过滤指定位置组合最近y期出现过的直码，多个位置组合用逗号分隔。四定示例：开奖号45936，x=1345会按第1、3、4、5位组成4936，x=2345会组成5936；x=1345,2345、y=100表示取最近100期中这两种位置组合出现过的四位直码并过滤。四定位每组填4个不重复的位置（1–5），三定位每组填3个位置。", 'playway'=>[1, 2, 3]],
         ['type'=>31, 'label'=>'x上期开奖号码每个位置对数的全倒', 'params'=>['x'=>''], 'desc'=>"[x:1取2除]上期开奖的号码每个位置变成对数后全倒：<br>1、对数为：0-5 1-6 2-7 3-8 4-9（相减为5）<br>2、例如上期开：1234，则生成：6234、1734、1284、1239的全倒组合<br>3、最终去重后得到过滤号码", 'playway'=>[1, 2, 3]],
         ['type'=>32, 'label'=>'相邻两个相加合分有且只有x个相等', 'params'=>['x'=>''], 'desc'=>"相邻位置相加的合分与上期相邻位置相加的合分比较，有且只有x个相等<br>1、合分计算：如4+8=12，合分为2和12（个位数和十位数）<br>2、x范围：0~3，表示相等的个数", 'playway'=>[1, 2, 3]],
         ['type'=>33, 'label'=>'相邻两个相加合分至少只有x个相等', 'params'=>['x'=>''], 'desc'=>"相邻位置相加的合分与上期相邻位置相加的合分比较，至少有x个相等<br>1、合分计算：如4+8=12，合分为2和12（个位数和十位数）<br>2、x范围：0~3，表示至少相等的个数", 'playway'=>[1, 2, 3]],
@@ -159,7 +160,24 @@ class DynamicFilterService extends BaseService {
                     $codes = DynamicType2Service::filter21($plan, $dynamic, $filterDesc);
                     break;
                 case 30: # 过滤x位最新y期直码
-                    $codes = DynamicType2Service::filter30($plan, $dynamic, $filterDesc);
+                    try {
+                        $codes = DynamicType2Service::filter30($plan, $dynamic, $filterDesc);
+                    } catch (\InvalidArgumentException $exception) {
+                        try {
+                            Tool_Common::log('/dynamic_filter/invalid', 'ERR', '动态过滤位置组合无效，已停止该计划号码生成', [
+                                'plan_id' => (int)$plan->id,
+                                'lottery_type' => (int)$plan->lottery_type,
+                                'filter_type' => 30,
+                                'reason' => $exception->getMessage(),
+                            ]);
+                        } catch (\Throwable $loggingException) {
+                            // Invalid plan input must not become a queue-wide failure if logging is unavailable.
+                        }
+                        return [];
+                    }
+                    if (!$codes) {
+                        return [];
+                    }
                     break;
                 case 31: # 上期开奖号码对数全倒
                     $codes = DynamicType2Service::filter31($plan, $dynamic, $filterDesc);
@@ -238,6 +256,12 @@ class DynamicFilterService extends BaseService {
     public static function hasHistoricalPositionFilter(array $dynamicTypes): bool
     {
         return in_array(self::MATCH_HISTORICAL_POSITIONS, array_column($dynamicTypes, 'type'));
+    }
+
+    public static function hasStrictEmptyResultFilter(array $dynamicTypes): bool
+    {
+        $types = array_map('intval', array_column($dynamicTypes, 'type'));
+        return (bool)array_intersect([30, self::MATCH_HISTORICAL_POSITIONS], $types);
     }
 
     private static function getFilterDesc($type): array

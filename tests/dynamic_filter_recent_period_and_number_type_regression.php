@@ -281,4 +281,43 @@ foreach ([['125', '100'], ['123', '0'], ['123,', '100'], ['123', '10001']] as [$
     }
 }
 
+$fourPositionGroups = DynamicType2Service::normalizeFilter30PositionGroups('1234,1345，2345', 3);
+if ($fourPositionGroups !== [[1, 2, 3, 4], [1, 3, 4, 5], [2, 3, 4, 5]]) {
+    throw new RuntimeException('最新期数直码应支持多个四定位位置组合');
+}
+if (DynamicType2Service::normalizeFilter30PositionValue('1345，2345', 3) !== '1345,2345') {
+    throw new RuntimeException('中文逗号应在保存时规范为英文逗号');
+}
+$enumerationCommaMessage = '';
+try {
+    DynamicType2Service::normalizeFilter30PositionGroups('1345、2345', 3);
+} catch (InvalidArgumentException $expected) {
+    $enumerationCommaMessage = $expected->getMessage();
+}
+if (strpos($enumerationCommaMessage, '中文顿号') === false) {
+    throw new RuntimeException('中文顿号必须提示并拒绝保存');
+}
+if (!DynamicFilterService::hasStrictEmptyResultFilter([['type' => '30']])
+    || !DynamicFilterService::hasStrictEmptyResultFilter([['type' => 51]])
+    || DynamicFilterService::hasStrictEmptyResultFilter([['type' => 49]])) {
+    throw new RuntimeException('位置过滤无结果时应阻止计划生成未过滤投注号码');
+}
+$latestFiveDigitDraw = [
+    'code1' => 4, 'code2' => 5, 'code3' => 9, 'code4' => 3, 'code5' => 6,
+];
+$fourPositionCodes = DynamicType2Service::buildFilter30Codes(
+    [$latestFiveDigitDraw],
+    DynamicType2Service::normalizeFilter30PositionGroups('1345,2345', 3)
+);
+if ($fourPositionCodes !== ['4,9,3,6', '5,9,3,6']) {
+    throw new RuntimeException('开奖号45936按1345、2345位置提取应为4936、5936');
+}
+foreach (['1345,,2345', '1155', '1234,234'] as $invalidPositionGroups) {
+    try {
+        DynamicType2Service::normalizeFilter30PositionGroups($invalidPositionGroups, 3);
+        throw new RuntimeException('应拒绝重复位置、空组合或长度不匹配的位置组合');
+    } catch (InvalidArgumentException $expected) {
+    }
+}
+
 echo "dynamic_filter_recent_period_and_number_type_regression: OK\n";
