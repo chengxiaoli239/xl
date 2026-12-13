@@ -105,8 +105,12 @@ class QueueService extends BaseService
         return $query;
     }
 
-    private function isValidTimeRange(string $value): bool
+    private function isValidTimeRange($value): bool
     {
+        if (!is_string($value)) {
+            return false;
+        }
+
         $parts = explode('~', $value);
         if (count($parts) !== 2) {
             return false;
