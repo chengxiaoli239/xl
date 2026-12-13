@@ -61,7 +61,6 @@ class QueueLogController extends BaseController
         $data = [];
 
         $data['options'] = $this->service->getOptions();
-        $data['defaultCreateTime'] = $this->service->getDefaultTimeRange();
 
         return $this->render('list.html', $data);
     }

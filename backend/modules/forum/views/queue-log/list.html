@@ -57,7 +57,7 @@
                     <option value="3">成功</option>
                     <option value="4">异常</option>
                 </select>
-                <input type="text" name="create_time" placeholder="入列时间范围" id="create_time" autocomplete="off" class="layui-input" value="{{ defaultCreateTime }}">
+                <input type="text" name="create_time" placeholder="入列时间范围" id="create_time" autocomplete="off" class="layui-input">
                 <input type="text" name="params" autocomplete="off" class="layui-input" placeholder="参数内容">
                 <input type="text" name="business_id" autocomplete="off" class="layui-input" placeholder="业务 ID">
                 <div class="queue-log-filter-actions">
@@ -101,6 +101,14 @@
 
         layui.use(['form', 'layer', 'table', 'laydate', 'element'], function () {
             var $ = layui.$, form = layui.form, layer = layui.layer, laydate=layui.laydate,element = layui.element;
+            var now = new Date();
+            var start = new Date(now.getTime() - 60 * 60 * 1000);
+            var formatDateTime = function (date) {
+                var pad = function (value) { return String(value).padStart(2, '0'); };
+                return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
+                    + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds());
+            };
+            $('#create_time').val(formatDateTime(start) + ' ~ ' + formatDateTime(now));
 
             laydate.render({
                 elem: '#create_time',

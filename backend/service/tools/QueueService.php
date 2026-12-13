@@ -40,7 +40,7 @@ class QueueService extends BaseService
 
     public function getList($params)
     {
-        if (empty($params['create_time'])) {
+        if (!$this->isValidTimeRange($params['create_time'] ?? '')) {
             $params['create_time'] = $this->getDefaultTimeRange();
         }
 
@@ -103,6 +103,24 @@ class QueueService extends BaseService
         }
 
         return $query;
+    }
+
+    private function isValidTimeRange(string $value): bool
+    {
+        $parts = explode('~', $value);
+        if (count($parts) !== 2) {
+            return false;
+        }
+
+        foreach ($parts as $part) {
+            $dateTime = \DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', trim($part));
+            $errors = \DateTimeImmutable::getLastErrors();
+            if ($dateTime === false || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))) {
+                return false;
+            }
+        }
+
+        return trim($parts[0]) <= trim($parts[1]);
     }
 
     public function getListCount($params)
