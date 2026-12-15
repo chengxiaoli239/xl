@@ -3,11 +3,13 @@
 require dirname(__DIR__).'/backend/service/statics/yl/ThreeComboYlService.php';
 require dirname(__DIR__).'/backend/service/statics/yl/FiveComboYlService.php';
 require dirname(__DIR__).'/backend/service/statics/yl/ThreeDistinctYlService.php';
+require dirname(__DIR__).'/backend/service/statics/yl/ThreeIndefiniteYlService.php';
 require dirname(__DIR__).'/backend/service/statics/yl/ThreeBrothersYlService.php';
 
 use backend\service\statics\yl\ThreeComboYlService;
 use backend\service\statics\yl\FiveComboYlService;
 use backend\service\statics\yl\ThreeDistinctYlService;
+use backend\service\statics\yl\ThreeIndefiniteYlService;
 use backend\service\statics\yl\ThreeBrothersYlService;
 
 function assertSameValue($expected, $actual, string $message): void
@@ -75,6 +77,20 @@ $distinctStats = ThreeDistinctYlService::calculate([
 assertSameValue(0, $distinctStats[0]['current_miss'], '不重复012当前遗漏错误');
 assertSameValue(1, $distinctStats[1]['current_miss'], '不重复013当前遗漏错误');
 assertSameValue(1, $distinctStats[2]['current_miss'], '不重复123当前遗漏错误');
+
+$indefiniteCodes = ThreeIndefiniteYlService::getCombinations();
+assertSameValue(20, ThreeIndefiniteYlService::TYPE, '三不定合类型编号错误');
+assertSameValue(120, count($indefiniteCodes), '三不定合组合总数错误');
+assertSameValue('012', $indefiniteCodes[0], '三不定合首个组合错误');
+assertSameValue('789', $indefiniteCodes[119], '三不定合最后组合错误');
+assertSameValue(true, ThreeIndefiniteYlService::isHit('012', [0, 0, 1, 2]), '三不定合允许前四位任意位置命中');
+assertSameValue(true, ThreeIndefiniteYlService::isHit('012', [0, 1, 2, 3]), '三不定合不限制第四位额外号码');
+assertSameValue(false, ThreeIndefiniteYlService::isHit('012', [0, 0, 1, 1]), '三不定合缺少一个选定号码时不应命中');
+$indefiniteStats = ThreeIndefiniteYlService::calculate([
+    ['qihao' => '003', 'code1' => 0, 'code2' => 0, 'code3' => 1, 'code4' => 2],
+    ['qihao' => '002', 'code1' => 0, 'code2' => 1, 'code3' => 2, 'code4' => 3],
+], ['012', '013', '123']);
+assertSameValue($distinctStats, $indefiniteStats, '三不定合应与三字不重复遵循同一命中口径');
 
 $brotherCodes = ThreeBrothersYlService::getCombinations();
 assertSameValue(10, count($brotherCodes), '三兄弟组合数量错误');

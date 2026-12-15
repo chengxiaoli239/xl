@@ -10,6 +10,7 @@ use backend\service\statics\yl\ThreeSameYlService;
 use backend\service\statics\yl\FiveComboYlService;
 use backend\service\statics\yl\FiveAllReverseYlService;
 use backend\service\statics\yl\ThreeDistinctYlService;
+use backend\service\statics\yl\ThreeIndefiniteYlService;
 use backend\service\statics\yl\ThreeBrothersYlService;
 use backend\service\statics\yl\FourSameYlService;
 use backend\service\statics\yl\TwoComboYlService;
@@ -75,11 +76,12 @@ class SscStaticYlController extends BaseController
             FiveComboYlService::TYPE => FiveComboYlService::class,
             FiveAllReverseYlService::TYPE => FiveAllReverseYlService::class,
             ThreeDistinctYlService::TYPE => ThreeDistinctYlService::class,
+            ThreeIndefiniteYlService::TYPE => ThreeIndefiniteYlService::class,
             ThreeBrothersYlService::TYPE => ThreeBrothersYlService::class,
             FourSameYlService::TYPE => FourSameYlService::class,
             TwoComboYlService::TYPE => TwoComboYlService::class,
         ];
-        $comboCodeTypes = [6 => 11, 7 => 12, 8 => 13, 9 => 14, 10 => 15, 11 => 16, 12 => 17, 13 => 18, 14 => 19];
+        $comboCodeTypes = [6 => 11, 7 => 12, 8 => 13, 9 => 14, 10 => 15, 11 => 16, 12 => 17, 13 => 18, 14 => 19, 20 => 20];
         if (isset($comboServices[(int)$type])) {
             $comboService = $comboServices[(int)$type];
             $periods = $comboService::normalizePeriods(Yii::$app->request->get('periods', $comboService::DEFAULT_PERIODS));

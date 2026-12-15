@@ -35,6 +35,9 @@ use yii\helpers\Html;
     <?= Html::a('三字不重复', ['index', 'SscStaticYl[lottery_type]'=>$lottery_type, 'SscStaticYl[code_type]'=>14, 'SscStaticYl[type]'=>9], ['class' => 'btn btn-sm '.($code_type == 14 ? 'btn-success' : 'btn-default'), 'style' => 'margin-bottom:15px;']) ?>
 </div>
 <div class="btn-group">
+    <?= Html::a('三不定合', ['index', 'SscStaticYl[lottery_type]'=>$lottery_type, 'SscStaticYl[code_type]'=>20, 'SscStaticYl[type]'=>20], ['class' => 'btn btn-sm '.($code_type == 20 ? 'btn-success' : 'btn-default'), 'style' => 'margin-bottom:15px;']) ?>
+</div>
+<div class="btn-group">
     <?= Html::a('三兄弟', ['index', 'SscStaticYl[lottery_type]'=>$lottery_type, 'SscStaticYl[code_type]'=>15, 'SscStaticYl[type]'=>10], ['class' => 'btn btn-sm '.($code_type == 15 ? 'btn-success' : 'btn-default'), 'style' => 'margin-bottom:15px;']) ?>
 </div>
 ||
