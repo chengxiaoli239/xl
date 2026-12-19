@@ -24,6 +24,10 @@ use backend\service\PoxyIPService;
 use backend\service\UserService;
 use backend\service\NumberMonitorService;
 use backend\service\UserSysPlansService;
+use backend\service\clients\Lucky5AiAccessService;
+use backend\service\clients\Lucky5AiPredictionService;
+use backend\models\Lucky5AiAccess;
+use backend\service\AdminAccessLogService;
 use common\models\AdminModel;
 use common\service\CommonService;
 use common\tools\Util;
@@ -62,6 +66,12 @@ class UserController extends BaseController
                     'switch-is-local-bet' => ['POST'],
                     'initialize-account' => ['POST'],
                     'set-number-monitor-scheme-limit' => ['POST'],
+                    'save-ai-access' => ['POST'],
+                    'toggle-ai-access' => ['POST'],
+                    'save-ai-settings' => ['POST'],
+                    'save-ai-provider' => ['POST'],
+                    'start-ai-simulation' => ['POST'],
+                    'reveal-tz-credential' => ['POST'],
                 ],
             ],
         ];
@@ -100,6 +110,297 @@ class UserController extends BaseController
             'userTypes' => $userTypes,
             'user_type' => $user_type,
         ]);
+    }
+
+    public function actionAiAccess(int $id)
+    {
+        $this->requireLucky5SuperAdmin();
+        $targetUser = AdminModel::findIdentity($id);
+        if (!$targetUser) {
+            throw new NotFoundHttpException('用户不存在');
+        }
+        $access = Lucky5AiAccess::findOne($id);
+        return $this->render('ai-access', [
+            'targetUser' => $targetUser,
+            'access' => $access,
+            'globalEnabled' => Lucky5AiAccessService::isGloballyEnabled(),
+        ]);
+    }
+
+    public function actionSaveAiAccess(int $id)
+    {
+        $this->requireLucky5SuperAdmin();
+        $this->validateLucky5AiPost();
+        if (!AdminModel::findIdentity($id)) {
+            throw new NotFoundHttpException('用户不存在');
+        }
+        $post = Yii::$app->request->post('AiAccess', []);
+        $billingMode = (int)($post['billing_mode'] ?? Lucky5AiAccess::BILLING_FREE);
+        $ok = Lucky5AiAccessService::saveUserAccess(
+            $id,
+            (string)($post['enabled'] ?? '0') === '1',
+            $billingMode,
+            (string)($post['note'] ?? '')
+        );
+        if ($ok) {
+            $identity = Yii::$app->user->identity;
+            AdminAccessLogService::recordLucky5AiAdminEvent(
+                'user_entitlement_changed', $id,
+                ['enabled' => (string)($post['enabled'] ?? '0') === '1', 'billing_mode' => $billingMode],
+                (int)$this->_user_id, (string)($identity->email ?? '')
+            );
+        }
+        Yii::$app->session->setFlash($ok ? 'success' : 'error', $ok ? 'AI分析授权已保存' : '保存失败，请重试');
+        return $this->redirect(['ai-access', 'id' => $id]);
+    }
+
+    public function actionToggleAiAccess(int $id)
+    {
+        $this->requireLucky5SuperAdmin();
+        $this->validateLucky5AiPost();
+        $targetUser = AdminModel::findIdentity($id);
+        if (!$targetUser) {
+            throw new NotFoundHttpException('用户不存在');
+        }
+        $requested = Yii::$app->request->post('enabled');
+        if (!in_array($requested, ['0', '1'], true)) {
+            throw new \yii\web\BadRequestHttpException('请选择有效的授权状态');
+        }
+        $enabled = $requested === '1';
+        $identity = Yii::$app->user->identity;
+        $changes = ['enabled' => (int)$enabled, 'updated_by' => (int)$identity->id, 'updated_at' => time()];
+        $access = Lucky5AiAccess::findOne($id);
+        if ($access) {
+            $access->updateAttributes($changes);
+        } else {
+            $access = new Lucky5AiAccess([
+                'uid' => $id, 'billing_mode' => Lucky5AiAccess::BILLING_FREE, 'note' => '',
+            ] + $changes);
+            try {
+                $access->insert(false);
+            } catch (\yii\db\IntegrityException $error) {
+                $access = Lucky5AiAccess::findOne($id);
+                if (!$access) {
+                    throw $error;
+                }
+                $access->updateAttributes($changes);
+            }
+        }
+        AdminAccessLogService::recordLucky5AiAdminEvent(
+            'user_entitlement_changed', $id,
+            ['enabled' => $enabled, 'billing_mode' => (int)$access->billing_mode],
+            (int)$identity->id, (string)($identity->email ?? '')
+        );
+        if (Yii::$app->request->getIsAjax()) {
+            Yii::$app->response->format = \yii\web\Response::FORMAT_JSON;
+            return [
+                'status' => 200,
+                'msg' => $enabled ? 'AI 授权已开启' : 'AI 授权已关闭',
+                'data' => ['id' => $id, 'enabled' => $enabled],
+            ];
+        }
+        return $this->redirect(['view']);
+    }
+
+    public function actionAiSettings()
+    {
+        $this->requireLucky5SuperAdmin();
+        $viewParams = [
+            'globalEnabled' => Lucky5AiAccessService::isGloballyEnabled(),
+            'settings' => Lucky5AiPredictionService::getSettings(),
+            'providerSettings' => Lucky5AiPredictionService::publicSettings(),
+            'asModal' => Yii::$app->request->get('modal') === '1',
+        ];
+        Yii::$app->response->headers->set('Cache-Control', 'no-store, private');
+        return $viewParams['asModal']
+            ? $this->renderPartial('ai-settings', $viewParams)
+            : $this->render('ai-settings', $viewParams);
+    }
+
+    public function actionSaveAiProvider()
+    {
+        $this->requireLucky5SuperAdmin();
+        $this->validateLucky5AiPost();
+        $request = Yii::$app->request;
+        if (!$request->getIsSecureConnection()) {
+            throw new ForbiddenHttpException('请通过 HTTPS 保存模型配置');
+        }
+        $post = $request->post('AiProvider', []);
+        if (!is_array($post)) {
+            throw new \yii\web\BadRequestHttpException('模型配置格式无效');
+        }
+        $result = Lucky5AiAccessService::saveProviderSettings($post, (int)$this->_user_id);
+        if (($result['status'] ?? 500) === 200) {
+            AdminAccessLogService::recordLucky5AiAdminEvent(
+                'provider_setting_changed', 0,
+                ['api_key_changed' => $result['data']['api_key_changed']],
+                (int)$this->_user_id, (string)(Yii::$app->user->identity->email ?? '')
+            );
+        }
+        if ($request->getIsAjax()) {
+            Yii::$app->response->format = \yii\web\Response::FORMAT_JSON;
+            return [
+                'status' => (int)($result['status'] ?? 500),
+                'msg' => $result['msg'] ?? '保存失败，请重试',
+                'provider' => ($result['status'] ?? 500) === 200 ? [
+                    'api_key_configured' => (bool)$result['data']['api_key_configured'],
+                    'provider_configured' => (bool)$result['data']['provider_configured'],
+                ] : null,
+            ];
+        }
+        Yii::$app->session->setFlash(($result['status'] ?? 500) === 200 ? 'success' : 'error', $result['msg'] ?? '保存失败，请重试');
+        return $this->redirect(['ai-settings']);
+    }
+
+    public function actionSaveAiSettings()
+    {
+        $this->requireLucky5SuperAdmin();
+        $this->validateLucky5AiPost();
+        $enabled = (string)Yii::$app->request->post('enabled', '0') === '1';
+        $ok = Lucky5AiAccessService::setGlobalEnabled($enabled);
+        if ($ok) {
+            $identity = Yii::$app->user->identity;
+            AdminAccessLogService::recordLucky5AiAdminEvent(
+                'global_setting_changed', 0, ['enabled' => $enabled],
+                (int)$this->_user_id, (string)($identity->email ?? '')
+            );
+        }
+        if (Yii::$app->request->getIsAjax()) {
+            Yii::$app->response->format = \yii\web\Response::FORMAT_JSON;
+            return [
+                'status' => $ok ? 200 : 500,
+                'msg' => $ok ? 'AI分析服务总开关已保存' : '保存失败，请重试',
+                'data' => ['enabled' => $enabled],
+            ];
+        }
+        Yii::$app->session->setFlash($ok ? 'success' : 'error', $ok ? 'AI分析服务总开关已保存' : '保存失败，请重试');
+        return $this->redirect(['ai-settings']);
+    }
+
+    public function actionAiSimulation()
+    {
+        $this->requireLucky5SuperAdmin();
+        return $this->render('ai-simulation', [
+            'overview' => \backend\service\clients\Lucky5AiSimulationService::overview(),
+            'targetUid' => (int)Yii::$app->request->get('uid', 0),
+        ]);
+    }
+
+    public function actionStartAiSimulation()
+    {
+        $this->requireLucky5SuperAdmin();
+        $this->validateLucky5AiPost();
+        $uid = filter_var(Yii::$app->request->post('uid'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $ok = $uid && \backend\service\clients\Lucky5AiSimulationService::start((int)$uid);
+        if ($ok) {
+            AdminAccessLogService::recordLucky5AiAdminEvent(
+                'simulation_started', (int)$uid, ['enabled' => 1],
+                (int)$this->_user_id, (string)(Yii::$app->user->identity->email ?? '')
+            );
+        }
+        Yii::$app->session->setFlash($ok ? 'success' : 'error', $ok ? '模拟实验已启动，将独立跟进开奖结果' : '实验未启动，请检查模型配置、AI 和模拟开关、账号授权及当前实验状态');
+        return $this->redirect(['ai-simulation']);
+    }
+
+    private function requireLucky5SuperAdmin(): void
+    {
+        $identity = Yii::$app->user->identity;
+        if (!$identity || (int)$identity->id !== 1 || (int)$identity->status !== AdminModel::STATUS_ACTIVE
+            || (int)$identity->user_type !== AdminModel::USER_TYPE_SUPER_ADMIN) {
+            throw new ForbiddenHttpException('仅超级管理员可以管理Lucky5 AI分析服务');
+        }
+    }
+
+    private function validateLucky5AiPost(): void
+    {
+        $request = Yii::$app->request;
+        $previous = $request->enableCsrfValidation;
+        $request->enableCsrfValidation = true;
+        try {
+            if (!$request->getIsPost() || !$request->validateCsrfToken()) {
+                throw new \yii\web\BadRequestHttpException('请求验证失败，请刷新页面后重试');
+            }
+        } finally {
+            $request->enableCsrfValidation = $previous;
+        }
+    }
+
+    public function allowAction()
+    {
+        $aiActions = [
+            'ai-access', 'save-ai-access', 'ai-settings', 'save-ai-settings',
+            'save-ai-provider', 'ai-simulation', 'start-ai-simulation', 'toggle-ai-access',
+        ];
+        if ($this->action && in_array($this->action->id, $aiActions, true)) {
+            // AI management has an explicit account guard independent of menu RBAC.
+            $this->requireLucky5SuperAdmin();
+            return $aiActions;
+        }
+        // This action reuses the existing personal-information route permission below.
+        return $this->action && $this->action->id === 'reveal-tz-credential'
+            ? ['reveal-tz-credential'] : [];
+    }
+
+    public function actionRevealTzCredential()
+    {
+        $request = Yii::$app->request;
+        $response = Yii::$app->response;
+        $response->format = \yii\web\Response::FORMAT_JSON;
+        $response->headers->set('Cache-Control', 'no-store, private');
+        $response->headers->set('Pragma', 'no-cache');
+
+        $identity = Yii::$app->user->identity;
+        $isActive = $identity && (int)$identity->status === AdminModel::STATUS_ACTIVE;
+        $isSuperAdmin = $isActive && (int)$identity->id === 1
+            && (int)$identity->user_type === AdminModel::USER_TYPE_SUPER_ADMIN;
+        if (!$isSuperAdmin) {
+            throw new ForbiddenHttpException('仅超级管理员可以查看盘口凭证');
+        }
+
+        if (!$request->getIsSecureConnection()) {
+            throw new ForbiddenHttpException('请通过 HTTPS 查看盘口凭证');
+        }
+        // The application disables CSRF globally; enforce it for this action only.
+        $csrfEnabled = $request->enableCsrfValidation;
+        $request->enableCsrfValidation = true;
+        try {
+            $validCsrf = $request->getIsPost() && $request->validateCsrfToken();
+        } finally {
+            $request->enableCsrfValidation = $csrfEnabled;
+        }
+        if (!$validCsrf) {
+            throw new \yii\web\BadRequestHttpException('请求验证失败，请刷新页面后重试');
+        }
+
+        $id = filter_var($request->post('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $allowedFields = ['ssc_domain', 'account', 'password'];
+        $field = $request->post('field', '');
+        $fields = $request->post('fields', []);
+        if (is_string($field) && $field !== '') {
+            $fields = [$field];
+        }
+        if (!is_array($fields)) {
+            $fields = [$fields];
+        }
+        $fields = array_values(array_unique(array_filter($fields, static function ($item) use ($allowedFields) {
+            return is_string($item) && in_array($item, $allowedFields, true);
+        })));
+        if (!$id || $fields === []) {
+            throw new \yii\web\BadRequestHttpException('盘口账号或凭证类型无效');
+        }
+
+        $account = TzSystemsUsers::findOne($id);
+        if (!$account) {
+            throw new NotFoundHttpException('盘口账号不存在');
+        }
+        $values = [];
+        foreach ($fields as $item) {
+            $values[$item] = (string)$account->$item;
+        }
+        if (count($values) === 1) {
+            return ['status' => 200, 'value' => reset($values)];
+        }
+        return ['status' => 200, 'values' => $values];
     }
 
     /**
@@ -380,11 +681,27 @@ class UserController extends BaseController
             $queryParams['TzSystemsUsers']['user_type'] = $user_type;
             $dataProvider = $searchModel->search($queryParams);
             $pageModels = $dataProvider->getModels();
-            $schemeCapacities = NumberMonitorService::schemeCapacityForUsers(array_map(static function ($model) {
+            $pageUids = array_map(static function ($model) {
                 return (int)$model->uid;
-            }, $pageModels));
+            }, $pageModels);
+            $schemeCapacities = NumberMonitorService::schemeCapacityForUsers($pageUids);
             $canEditSchemeLimits = (int)$user->id === 1 && (int)$user->status === AdminModel::STATUS_ACTIVE
                 && (int)$user->user_type === AdminModel::USER_TYPE_SUPER_ADMIN;
+            $canRevealCredentials = $canEditSchemeLimits
+                || ((int)$user->status === AdminModel::STATUS_ACTIVE && UserService::is3dAdmin($user));
+            $recentActiveAdmins = $canEditSchemeLimits
+                ? AdminAccessLogService::recentActiveAdminMap((int)$user->id)
+                : null;
+            $aiEnabledUids = null;
+            if ($canEditSchemeLimits && $pageUids) {
+                try {
+                    $aiEnabledUids = array_fill_keys(Lucky5AiAccess::find()->select('uid')
+                        ->where(['uid' => array_unique($pageUids), 'enabled' => 1])->column(), true);
+                } catch (\yii\db\Exception $exception) {
+                    // An unavailable AI lookup must not block personal information.
+                    Yii::warning('Unable to load account AI authorization status.', 'lucky5-ai');
+                }
+            }
 
             return $this->render('view_admin', [
                 'searchModel' => $searchModel,
@@ -393,6 +710,9 @@ class UserController extends BaseController
                 'user_type' => $user_type,
                 'schemeCapacities' => $schemeCapacities,
                 'canEditSchemeLimits' => $canEditSchemeLimits,
+                'canRevealCredentials' => $canRevealCredentials,
+                'recentActiveAdmins' => $recentActiveAdmins,
+                'aiEnabledUids' => $aiEnabledUids,
             ]);
 
         }else {

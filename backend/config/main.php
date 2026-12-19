@@ -101,6 +101,8 @@ return [
                 [
                     'class' => 'yii\log\FileTarget',
                     'levels' => ['error'],
+                    'logVars' => ['_GET', '_POST', '_FILES', '_COOKIE', '_SESSION', '_SERVER',
+                        '!_POST.AiProvider', '!_SERVER.LUCKY5_AI_ENCRYPTION_KEY'],
                 ],
             ],
         ],

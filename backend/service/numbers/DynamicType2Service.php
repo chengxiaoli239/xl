@@ -18,6 +18,41 @@ use yii\helpers\Json;
 
 class DynamicType2Service extends BaseService {
 
+    public static function filterPreviousPairs(object $plan, array $codes, $currentQihao, $nextQihao): array
+    {
+        if ((int)$plan->playway !== 3 || !$currentQihao || !$codes) {
+            return [];
+        }
+        $draw = SscKjData::find()->select(['code1', 'code2', 'code3', 'code4'])
+            ->where(['lottery_type' => (int)$plan->lottery_type, 'qihao' => $currentQihao])->asArray()->one();
+        // 不能用其他期代替缺失的开奖，也不能把缺失当成没有对数。
+        $digits = $draw ? $draw['code1'].$draw['code2'].$draw['code3'].$draw['code4'] : '';
+        if (!preg_match('/^[0-9]{4}$/D', $digits)) {
+            NumCodeService::addBetDescRand($plan->id, $nextQihao, '上期对数过滤：缺少有效开奖，跳过本期');
+            return [];
+        }
+        $remaining = self::excludePreviousPairs($codes, $digits);
+        NumCodeService::addBetDescRand($plan->id, $nextQihao,
+            '上期'.$digits.'，剔除对数及同码三重'.(count($codes) - count($remaining)).'组');
+        return $remaining;
+    }
+
+    public static function excludePreviousPairs(array $codes, string $digits): array
+    {
+        foreach (['05', '16', '27', '38', '49'] as $pair) {
+            if (strpos($digits, $pair[0]) === false || strpos($digits, $pair[1]) === false) {
+                continue;
+            }
+            // 号码库用逗号分隔，直接计数可保留原始格式、前导零和顺序。
+            $codes = array_filter($codes, static function (string $code) use ($pair): bool {
+                $a = substr_count($code, $pair[0]);
+                $b = substr_count($code, $pair[1]);
+                return !($a && $b) && $a < 3 && $b < 3;
+            });
+        }
+        return $codes;
+    }
+
     public static function normalizeHistoricalPositionParams(array $params): array
     {
         $positions = preg_split('/\s*[,，、]\s*/u', trim((string)($params['x'] ?? '')));

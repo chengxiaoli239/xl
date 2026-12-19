@@ -41,6 +41,8 @@ use yii\data\ActiveDataProvider;
  */
 class UserSysPlansController extends BaseController
 {
+    private const COPY_SESSION_KEY = 'user-sys-plans.copy-preview';
+
     public function beforeAction($action)
     {
         if ($action->id === 'copy-plan') {
@@ -214,32 +216,88 @@ class UserSysPlansController extends BaseController
     public function actionCopyPlan()
     {
         Yii::$app->response->format = Response::FORMAT_JSON;
-        if ((int)$this->_user_id !== 1) {
+        if ((int)Yii::$app->user->id !== 1) {
             Yii::$app->response->statusCode = 403;
             return ['status' => 403, 'message' => '仅超级管理员可以复制计划'];
         }
 
         try {
-            $sourcePlanId = (int)Yii::$app->request->post('source_plan_id');
-            $targetUid = (int)Yii::$app->request->post('target_uid');
-            $copy = PlanCopyService::copyPlan($sourcePlanId, $targetUid);
+            $request = Yii::$app->request;
+            $session = Yii::$app->session;
+            // 保留旧的单条 API 调用兼容性，后台页面使用预检/确认流程。
+            if (!$request->post('step') && $request->post('source_plan_id')) {
+                $copy = PlanCopyService::copyPlan(
+                    (int)$request->post('source_plan_id'),
+                    (int)$request->post('target_uid')
+                );
+                return [
+                    'status' => 200,
+                    'message' => '计划复制成功，新计划为关闭的测试计划',
+                    'data' => [
+                        'plan_id' => (int)$copy->id,
+                        'account' => (string)$copy->account,
+                        'status' => (int)$copy->status,
+                    ],
+                ];
+            }
+            if ($request->post('step') === 'preview') {
+                $ids = $request->post('source_plan_ids');
+                $targetUid = PlanCopyService::validateId($request->post('target_uid'));
+                if (!is_array($ids) || $targetUid === null) {
+                    throw new \DomainException('请选择源计划和目标账号');
+                }
+                $preview = PlanCopyService::previewPlans($ids, $targetUid);
+                if ($preview['errors']) {
+                    return ['status' => 400, 'message' => implode('；', $preview['errors'])];
+                }
+                $token = Yii::$app->security->generateRandomString();
+                $session->set(self::COPY_SESSION_KEY, [
+                    'token' => $token,
+                    'expires' => time() + 600,
+                    'ids' => $ids,
+                    'target_uid' => $targetUid,
+                    'preview' => $preview,
+                ]);
+                return ['status' => 200, 'data' => $preview + ['token' => $token]];
+            }
 
-            return [
+            $token = $request->post('token');
+            $pending = $session->get(self::COPY_SESSION_KEY);
+            if ($request->post('step') !== 'confirm' || !is_string($token) || !$pending
+                || $pending['expires'] <= time() || !hash_equals($pending['token'], $token)) {
+                throw new \DomainException('预检已失效，请重新预检');
+            }
+            if (isset($pending['result'])) {
+                return $pending['result'];
+            }
+
+            $copies = PlanCopyService::copyPlans($pending['ids'], $pending['target_uid'], $pending['preview']);
+            $plans = [];
+            foreach ($copies as $sourceId => $copy) {
+                $plans[] = ['source_plan_id' => $sourceId, 'plan_id' => (int)$copy->id];
+            }
+            $pending['result'] = [
                 'status' => 200,
-                'message' => '计划复制成功，新计划默认关闭',
+                'message' => '已复制 ' . count($plans) . ' 条计划，新计划均为关闭的测试计划',
                 'data' => [
-                    'plan_id' => (int)$copy->id,
-                    'account' => (string)$copy->account,
-                    'status' => (int)$copy->status,
+                    'account' => $pending['preview']['account'],
+                    'plans' => $plans,
                 ],
             ];
+            if (count($plans) === 1) {
+                $pending['result']['data']['plan_id'] = $plans[0]['plan_id'];
+            }
+            $session->set(self::COPY_SESSION_KEY, $pending);
+            return $pending['result'];
         } catch (\Throwable $e) {
             Yii::warning([
-                'message' => $e->getMessage(),
-                'source_plan_id' => (int)Yii::$app->request->post('source_plan_id'),
-                'target_uid' => (int)Yii::$app->request->post('target_uid'),
+                'exception' => get_class($e->getPrevious() ?? $e),
+                'target_uid' => $pending['target_uid'] ?? $targetUid ?? null,
             ], __METHOD__);
-            return ['status' => 400, 'message' => $e->getMessage()];
+            return [
+                'status' => 400,
+                'message' => $e instanceof \DomainException ? $e->getMessage() : '计划复制失败，请稍后重试',
+            ];
         }
     }
 
@@ -496,14 +554,10 @@ class UserSysPlansController extends BaseController
             }
             # 动态过滤2
             if(!empty($hz_Arr_Data['filter_dynamic_types2'])){
-                $filter_dynamic_type2 = [];
-                $dynamicTypes2 = array_column($hz_Arr_Data['filter_dynamic_types2'], null, 'type');
-                foreach (DynamicFilterService::DYNAMIC_FILTER_TYPES as $k=>$dynamicType2){
-                    $filter_dynamic_type2[$k] = $dynamicTypes2[$dynamicType2['type']]??$dynamicType2;
-                }
-                $model->filter_dynamic_types2 = $filter_dynamic_type2;
+                $model->filter_dynamic_types2 = DynamicFilterService::getDynamicTypesForForm($hz_Arr_Data['filter_dynamic_types2']);
+                $filter_dynamic_type2 = array_replace(DynamicFilterService::DYNAMIC_FILTER_TYPES, $model->filter_dynamic_types2);
+                unset($hz_Arr_Data['filter_dynamic_types2']);
             }
-            //p([$dynamicTypes2, $filter_dynamic_type2, DynamicFilterService::DYNAMIC_FILTER_TYPES]);
 
             # 动态排除前x位号码
 

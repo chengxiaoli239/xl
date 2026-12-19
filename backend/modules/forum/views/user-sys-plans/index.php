@@ -313,8 +313,7 @@ $columns = array_merge(
                     $links[] = Html::a('复制计划', 'javascript:;', [
                         'class' => 'plan-copy-open',
                         'data-plan-id' => (int)$model->id,
-                        'data-account' => (string)$model->account,
-                        'title' => '复制到其他账号，新计划默认关闭',
+                        'title' => '复制到其他账号，新计划为关闭的测试计划',
                     ]);
                 }
                 return Html::tag('div', implode('<br>', $links), ['class' => 'plan-operation-links']);
@@ -366,7 +365,8 @@ $columns = array_merge(
                 }
                 return $planSummary([
                     ['扩展', $str],
-                    ['时间', $planValue(date('m-d H:i', $model->updated_at))],
+                    ['创建（创建时间）', $planValue(date('m-d H:i', (int)$model->created_at))],
+                    ['更新（更新时间）', $planValue(date('m-d H:i', (int)$model->updated_at))],
                 ]);
             }
         ],
@@ -534,6 +534,9 @@ CSS
                 <div class="operation-row" style="margin-bottom: 15px;">
                     <div class="btn-group">
                         <?= Html::button("批量关闭", ['class' => 'btn btn-danger btn-xs', 'id' => 'batchClose']) ?> &nbsp;
+                        <?php if ($isSuperAdmin): ?>
+                            <?= Html::button('批量复制', ['class' => 'btn btn-primary btn-xs', 'id' => 'batchPlanCopy']) ?> &nbsp;
+                        <?php endif; ?>
                         <?= Html::button("批量开启", ['class' => 'btn btn-success btn-xs', 'id' => 'batchOpen']) ?> &nbsp;
                         <?= Html::button("批量删除", ['class' => 'btn btn-danger btn-xs', 'id' => 'batchDelete']) ?> &nbsp;
                         <?= Html::button("批量真实", ['class' => 'btn btn-success btn-xs', 'id' => 'batchTrue']) ?> &nbsp;
@@ -760,12 +763,14 @@ CSS
                     ]) ?>
                 </div>
                 <div class="alert alert-info" style="margin-bottom:0;">
-                    只复制计划配置和导入号码。新计划默认关闭，不复制历史投注、盈利、运行状态或利润统计分组。
+                    新计划默认关闭且为测试计划。确认计划配置和目标账号盘口后，再按需批量转为真实。
                 </div>
+                <p id="planCopyFeedback" class="help-block" role="status" style="overflow-wrap:anywhere;"></p>
+                <ul id="planCopyDetails" class="list-group" style="max-height:35vh;overflow:auto;margin-bottom:0;"></ul>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-default" data-dismiss="modal">取消</button>
-                <button type="button" class="btn btn-primary" id="confirmPlanCopy">确认复制</button>
+                <button type="button" class="btn btn-primary" id="confirmPlanCopy">预检</button>
             </div>
         </div>
     </div>
@@ -775,50 +780,110 @@ CSS
 <script src="/statics/js/jquery-2.0.3.js"></script>
 <script>
     $(document).ready(function() {
-        var copySourcePlanId = 0;
+        <?php if ($isSuperAdmin): ?>
+        var copyIds = [];
+        var copyToken = '';
+        var copyPending = false;
+        var copyComplete = false;
+        var copyModal = $('#planCopyModal');
+        var copyTarget = $('#planCopyTargetUid');
+        var copyButton = $('#confirmPlanCopy');
+        var copyFeedback = $('#planCopyFeedback');
+        var copyDetails = $('#planCopyDetails');
 
-        $(document).on('click', '.plan-copy-open', function () {
-            copySourcePlanId = parseInt($(this).data('plan-id'), 10) || 0;
-            $('#planCopySource').text('计划 ' + copySourcePlanId + '（' + $(this).data('account') + '）');
-            $('#planCopyTargetUid').val('');
-            $('#planCopyModal').modal('show');
-        });
+        function resetCopyPreview() {
+            copyToken = '';
+            copyButton.text('预检').prop('disabled', false);
+            copyFeedback.text('').removeClass('text-danger');
+            copyDetails.empty();
+        }
 
-        $('#confirmPlanCopy').on('click', function () {
-            var targetUid = $('#planCopyTargetUid').val();
-            if (!copySourcePlanId || !targetUid) {
-                layer.alert('请选择目标账号');
+        function openPlanCopy(ids) {
+            var limit = <?= \backend\service\PlanCopyService::MAX_BATCH_SIZE ?>;
+            if (!ids.length || ids.length > limit) {
+                layer.alert('请选择 1 至 ' + limit + ' 条要复制的计划');
                 return;
             }
+            copyIds = ids;
+            copyComplete = false;
+            resetCopyPreview();
+            $('#planCopySource').text(ids.length === 1 ? '计划 #' + ids[0] : '已勾选 ' + ids.length + ' 条计划');
+            copyTarget.val('').prop('disabled', false);
+            copyModal.modal('show');
+        }
 
-            var button = $(this);
-            button.prop('disabled', true);
-            var requestData = {
-                source_plan_id: copySourcePlanId,
-                target_uid: targetUid
-            };
+        $(document).on('click', '.plan-copy-open', function (event) {
+            event.preventDefault();
+            openPlanCopy([$(this).attr('data-plan-id')]);
+        });
+        $('#batchPlanCopy').on('click', function () {
+            openPlanCopy($('input[name="selection[]"]:checked').map(function () { return this.value; }).get());
+        });
+        copyTarget.on('change', resetCopyPreview);
+        copyModal.on('hide.bs.modal', function (event) {
+            if (copyPending) {
+                event.preventDefault();
+            }
+        });
+
+        function printCopyDetails(plans, format) {
+            copyDetails.empty();
+            $.each(plans, function (index, plan) {
+                $('<li>').addClass('list-group-item').text(format(plan)).appendTo(copyDetails);
+            });
+        }
+
+        copyButton.on('click', function () {
+            if (copyPending || copyComplete) {
+                return;
+            }
+            if (!copyTarget.val()) {
+                copyFeedback.text('请选择目标账号').addClass('text-danger');
+                return;
+            }
+            var confirming = copyToken !== '';
+            var requestData = confirming
+                ? {step: 'confirm', token: copyToken}
+                : {step: 'preview', source_plan_ids: copyIds, target_uid: copyTarget.val()};
             var csrf = $('#planCopyCsrf');
             requestData[csrf.attr('name')] = csrf.val();
-            $.post('/forum/user-sys-plans/copy-plan', requestData, function (response) {
-                if (response.status === 200) {
-                    $('#planCopyModal').modal('hide');
-                    layer.alert(
-                        response.message + '；新计划ID：' + response.data.plan_id + '，目标账号：' + response.data.account,
-                        function (index) {
-                            layer.close(index);
-                            location.reload();
-                        }
-                    );
-                } else {
-                    layer.alert(response.message || '复制失败');
+            copyPending = true;
+            copyButton.prop('disabled', true);
+            copyTarget.prop('disabled', true);
+            copyFeedback.text(confirming ? '正在复制…' : '正在预检…').removeClass('text-danger');
+
+            $.post(<?= \yii\helpers\Json::htmlEncode(Url::to(['copy-plan'])) ?>, requestData, function (response) {
+                if (response.status !== 200) {
+                    resetCopyPreview();
+                    copyFeedback.text(response.message || '操作失败').addClass('text-danger');
+                    return;
                 }
+                if (confirming) {
+                    copyComplete = true;
+                    copyButton.text('已复制');
+                    copyFeedback.text(response.message + '。目标账号 ' + response.data.account);
+                    printCopyDetails(response.data.plans, function (plan) {
+                        return '#' + plan.source_plan_id + ' → #' + plan.plan_id;
+                    });
+                    return;
+                }
+                copyToken = response.data.token;
+                copyButton.text('确认复制');
+                copyFeedback.text('预检通过，请核对目标账号 ' + response.data.account + ' 和盘口类型。');
+                printCopyDetails(response.data.plans, function (plan) {
+                    return '计划 #' + plan.source_plan_id + ' → ' + plan.site_label;
+                });
             }, 'json').fail(function (xhr) {
                 var response = xhr.responseJSON || {};
-                layer.alert(response.message || '复制请求失败');
+                copyFeedback.text(response.message || (confirming ? '未收到复制结果，请重试确认。' : '预检请求失败，请重试。'))
+                    .addClass('text-danger');
             }).always(function () {
-                button.prop('disabled', false);
+                copyPending = false;
+                copyButton.prop('disabled', copyComplete);
+                copyTarget.prop('disabled', copyComplete);
             });
         });
+        <?php endif; ?>
 
         // 多选框变单选效果
         $('.checkbox-item').click(function() {

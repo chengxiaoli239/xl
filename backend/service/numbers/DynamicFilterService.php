@@ -12,6 +12,7 @@ use yii\helpers\Json;
 class DynamicFilterService extends BaseService {
 
     const MATCH_HISTORICAL_POSITIONS = 51;
+    const EXCLUDE_PREVIOUS_PAIRS = 52;
 
     # 动态过滤2
     const DYNAMIC_FILTER_TYPES = [
@@ -68,8 +69,22 @@ class DynamicFilterService extends BaseService {
         ['type'=>49, 'label'=>'按上期号码类型过滤', 'params'=>[], 'desc'=>'根据上期开奖每一位的号码类型生成号码池，并逐位筛选。例：上期3459对应千位369、百位147、十位258、个位369，共81组；某一位上期为0时，该位使用0258。', 'playway'=>[1, 2, 3]],
         ['type'=>50, 'label'=>'按上期号码区间过滤', 'params'=>[], 'desc'=>'根据上期开奖每一位所在的数字区间生成号码池：1-3对应123，4-6对应456，7-9对应789；某一位上期为0时，该位使用0123。例：上期3459筛选千123、百456、十456、个789，共81组。', 'playway'=>[1, 2, 3]],
         ['type'=>self::MATCH_HISTORICAL_POSITIONS, 'label'=>'剔除前x位y期一致的直码', 'params'=>['x'=>'', 'y'=>'100'], 'desc'=>'四定。x 可填 123、124、134、234 中的一组或多组，y 填最近开奖期数（1–10000）。例如 x=123,124,234，y=100，候选号码任一所选组合与最近100期中任一期的对应三位完全相同，就剔除整组四定号码。例：开奖3459，选123位时剔除3458、3459。', 'playway'=>[3]],
+        ['type'=>self::EXCLUDE_PREVIOUS_PAIRS, 'label'=>'剔除上期对数及同码三重', 'params'=>[], 'desc'=>'四定，取上期前四位，不限位置。对数为 05、16、27、38、49。例：上期开 3491，含 4 和 9，或 4、9 中任一数字出现至少三次就剔除，如 4936、4491、9943、3444、3999；保留 4411、9900。开出多组对数时分别剔除，没有对数则不过滤。', 'playway'=>[3]],
     ];
     public static int $filterType = 0;
+
+    // 旧计划的下标可能已重新排列。只将实际保存的选项绑定到对应的复选框。
+    public static function getDynamicTypesForForm(array $saved): array
+    {
+        $byType = array_column($saved, null, 'type');
+        $selected = [];
+        foreach (self::DYNAMIC_FILTER_TYPES as $index => $definition) {
+            if (isset($byType[$definition['type']])) {
+                $selected[$index] = $byType[$definition['type']];
+            }
+        }
+        return $selected;
+    }
 
     /**
      * 动态过滤
@@ -242,6 +257,9 @@ class DynamicFilterService extends BaseService {
                 case self::MATCH_HISTORICAL_POSITIONS:
                     $codesArr = DynamicType2Service::filterHistoricalPositions($plan, $dynamic['params'], $codesArr, $currentKjQiHao, $nextQiHao);
                     continue 2;
+                case self::EXCLUDE_PREVIOUS_PAIRS:
+                    $codesArr = DynamicType2Service::filterPreviousPairs($plan, $codesArr, $currentKjQiHao, $nextQiHao);
+                    continue 2;
             }
             if(empty($codes)){
                 $codes = $allCodes;
@@ -261,7 +279,7 @@ class DynamicFilterService extends BaseService {
     public static function hasStrictEmptyResultFilter(array $dynamicTypes): bool
     {
         $types = array_map('intval', array_column($dynamicTypes, 'type'));
-        return (bool)array_intersect([30, self::MATCH_HISTORICAL_POSITIONS], $types);
+        return (bool)array_intersect([30, self::MATCH_HISTORICAL_POSITIONS, self::EXCLUDE_PREVIOUS_PAIRS], $types);
     }
 
     private static function getFilterDesc($type): array

@@ -222,6 +222,19 @@ new yii\console\Application([
     ],
 ]);
 $db->tablePrefix = 'lt_';
+$formModel = new yii\base\DynamicModel(['filter_dynamic_types2']);
+foreach ([[], [51], [52], [52, 51]] as $selected) {
+    $formModel->filter_dynamic_types2 = DynamicFilterService::getDynamicTypesForForm(
+        array_map(static fn ($type) => ['type' => (string)$type, 'params' => []], $selected)
+    );
+    foreach (DynamicFilterService::DYNAMIC_FILTER_TYPES as $index => $definition) {
+        $html = yii\helpers\Html::activeCheckbox($formModel, "filter_dynamic_types2[$index][type]",
+            ['value' => $definition['type'], 'label' => false]);
+        if (str_contains($html, ' checked') !== in_array($definition['type'], $selected, true)) {
+            throw new RuntimeException('新建和编辑计划只能勾选已保存的动态过滤项');
+        }
+    }
+}
 $db->createCommand('CREATE TABLE lt_data_deal_status (id INTEGER, lottery_type INTEGER, qihao TEXT, next_qihao TEXT)')->execute();
 $db->createCommand('INSERT INTO lt_data_deal_status VALUES (1, 8, "20261212002", "20261212003")')->execute();
 $db->createCommand('CREATE TABLE lt_ssc_kj_data (id INTEGER, index_id INTEGER, lottery_type INTEGER, qihao TEXT, code1 INTEGER, code2 INTEGER, code3 INTEGER, code4 INTEGER)')->execute();
@@ -239,6 +252,33 @@ $db->createCommand()->batchInsert('lt_num4_type', ['code', 'code_type'], array_m
 
 $type = DynamicFilterService::MATCH_HISTORICAL_POSITIONS;
 $plan = (object)['id' => 1, 'lottery_type' => 8, 'playway' => 3, 'hz_Arr' => '{}'];
+$pairFilter = [['type' => '52', 'params' => []]];
+if (($types[52]['playway'] ?? []) !== [3] || !DynamicFilterService::hasStrictEmptyResultFilter($pairFilter)
+    || array_values(DynamicFilterService::getFilterDynamic2($plan, $pairFilter)) !== ['3,4,5,8','3,8,5,9','3,2,5,9','3,8,9,1','3,4,1,8']) {
+    throw new RuntimeException('四定对数应只取本彩种当前已处理期的前四位，不能读取未来期');
+}
+foreach (['05', '16', '27', '38', '49'] as $pair) {
+    $remaining = DynamicType2Service::excludePreviousPairs($allFourDigitCodes, strrev($pair).$pair);
+    foreach ($allFourDigitCodes as $i => $code) {
+        $a = substr_count($code, $pair[0]);
+        $b = substr_count($code, $pair[1]);
+        if (isset($remaining[$i]) !== ($a * $b === 0 && max($a, $b) < 3)) {
+            throw new RuntimeException('对数'.$pair.'错误处理'.$code);
+        }
+    }
+}
+$examples = ['4491','9943','4936','4492','3999','3444','4499','9444','9142','4411','9900','1234'];
+if (array_values(DynamicType2Service::excludePreviousPairs($examples, '3491')) !== ['4411','9900','1234']
+    || DynamicType2Service::excludePreviousPairs($examples, '1234') !== $examples
+    || DynamicType2Service::excludePreviousPairs(['5,1,2,0','4447','9199','4095'], '0549') !== []) {
+    throw new RuntimeException('上期无对数、两组对数、非相邻对数或三重处理错误');
+}
+$combined = [$pairFilter[0], ['type' => 51, 'params' => ['x' => '123', 'y' => 1]]];
+foreach ([$combined, array_reverse($combined)] as $filters) {
+    if (array_values(DynamicFilterService::getFilterDynamic2($plan, $filters)) !== ['3,8,5,9','3,2,5,9','3,8,9,1','3,4,1,8']) {
+        throw new RuntimeException('对数与历史位置过滤交换顺序后应保留相同号码');
+    }
+}
 foreach ([
     ['123，124、234,123', '1', ['3,8,5,9', '9,4,5,8', '3,2,5,9', '3,8,9,1', '3,4,1,8']],
     ['123,124,234', '2', ['3,8,5,9', '3,2,5,9', '3,8,9,1', '3,4,1,8']],
@@ -258,6 +298,7 @@ if (DynamicFilterService::getFilterDynamic2($plan, [['type' => $type, 'params' =
 }
 $db->createCommand('CREATE TABLE lt_tz_types (id INTEGER PRIMARY KEY, type INTEGER, playway INTEGER)')->execute();
 $db->createCommand('INSERT INTO lt_tz_types VALUES (1, 34, 3)')->execute();
+$db->createCommand('INSERT INTO lt_tz_types VALUES (2, 25, 3)')->execute();
 $db->createCommand('CREATE TABLE lt_user_sys_plans (id INTEGER PRIMARY KEY, lottery_type INTEGER, playway INTEGER, hz_Arr TEXT, plan_type INTEGER, is_number_monitor INTEGER)')->execute();
 $db->createCommand('CREATE TABLE lt_import_plan_codes (id INTEGER PRIMARY KEY, plan_id INTEGER, plan_id_sort_key INTEGER, status INTEGER, codes TEXT)')->execute();
 $db->createCommand('INSERT INTO lt_import_plan_codes VALUES (1, 1, 0, 1, "3,4,5,8")')->execute();
@@ -272,6 +313,48 @@ $db->createCommand()->insert('lt_user_sys_plans', [
 if (BetService::getCodes(34, 1, json_encode($historicalSettings), 1) !== ''
     || BetService::getCodes(34, 1, json_encode($importSettings), 1) !== '3,4,5,8') {
     throw new RuntimeException('标准四定导入号码入口必须按配置保留空结果');
+}
+$pairSettings = $importSettings + ['filter_dynamic_types2' => [['type' => '52', 'params' => []]]];
+$db->createCommand()->update('lt_user_sys_plans', ['hz_Arr' => json_encode($pairSettings)], ['id' => 1])->execute();
+$db->createCommand()->update('lt_num4_type', [
+    'code_1' => '3', 'code_2' => '4', 'code_3' => '5', 'code_4' => '8',
+], ['code' => '3,4,5,8', 'code_type' => 4])->execute();
+$db->createCommand()->batchInsert('lt_num4_type',
+    ['code', 'code_type', 'code_1', 'code_2', 'code_3', 'code_4'], [
+        ['3,8,5,9', 4, '3', '8', '5', '9'],
+        ['3,4,8,9', 4, '3', '4', '8', '9'],
+        ['4,9,9,1', 4, '4', '9', '9', '1'],
+        ['3,2,5,9', 4, '3', '2', '5', '9'],
+    ])->execute();
+if (BetService::getCodes(34, 1, json_encode($pairSettings), 1) !== '3,4,5,8') {
+    throw new RuntimeException('四定导入正买应按上期对数过滤候选号码');
+}
+$inverseCodes = array_filter(explode('@', BetService::getCodes(34, 0, json_encode($pairSettings), 1)), 'strlen');
+if (in_array('3,4,5,8', $inverseCodes, true)
+    || in_array('3,4,8,9', $inverseCodes, true)
+    || in_array('4,9,9,1', $inverseCodes, true)
+    || !in_array('3,8,5,9', $inverseCodes, true)
+    || !in_array('3,2,5,9', $inverseCodes, true)) {
+    throw new RuntimeException('四定反买的对数排除必须作用于最终号码，不能遗漏或恢复已排除号码');
+}
+if (BetService::getCodes(25, 1, json_encode($pairSettings), 1) !== '3,2,5,9@3,4,5,8@3,8,5,9') {
+    throw new RuntimeException('四定快选应排除对数并保留其余号码');
+}
+$combinedSettings = $importSettings + ['filter_dynamic_types2' => $combined];
+$db->createCommand()->update('lt_user_sys_plans', ['hz_Arr' => json_encode($combinedSettings)], ['id' => 1])->execute();
+if (BetService::getCodes(34, 0, json_encode($combinedSettings), 1) !== '') {
+    throw new RuntimeException('对数与其他条件组合后候选为空时不能反买全量号码');
+}
+$db->createCommand()->update('lt_user_sys_plans', ['hz_Arr' => json_encode($pairSettings)], ['id' => 1])->execute();
+$db->createCommand()->update('lt_import_plan_codes', ['codes' => '3,4,8,9@4,9,9,1'], ['id' => 1])->execute();
+if (BetService::getCodes(34, 1, json_encode($pairSettings), 1) !== '') {
+    throw new RuntimeException('导入号码全部包含对数时不应保留原号码');
+}
+$db->createCommand()->update('lt_import_plan_codes', ['codes' => '3,4,5,8'], ['id' => 1])->execute();
+$db->createCommand()->delete('lt_ssc_kj_data', ['lottery_type' => 8, 'qihao' => '20261212002'])->execute();
+if (BetService::getCodes(34, 1, json_encode($pairSettings), 1) !== ''
+    || BetService::getCodes(34, 0, json_encode($pairSettings), 1) !== '') {
+    throw new RuntimeException('上期开奖记录缺失时必须阻止号码过滤失败后继续下注');
 }
 foreach ([['125', '100'], ['123', '0'], ['123,', '100'], ['123', '10001']] as [$positions, $periods]) {
     try {
@@ -299,6 +382,7 @@ if (strpos($enumerationCommaMessage, '中文顿号') === false) {
 }
 if (!DynamicFilterService::hasStrictEmptyResultFilter([['type' => '30']])
     || !DynamicFilterService::hasStrictEmptyResultFilter([['type' => 51]])
+    || !DynamicFilterService::hasStrictEmptyResultFilter([['type' => 52]])
     || DynamicFilterService::hasStrictEmptyResultFilter([['type' => 49]])) {
     throw new RuntimeException('位置过滤无结果时应阻止计划生成未过滤投注号码');
 }

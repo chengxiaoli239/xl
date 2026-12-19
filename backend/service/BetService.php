@@ -1207,18 +1207,37 @@ abstract class BetService extends BaseBetService {
         }
         # 动态过滤2
         $filterDynamicTypes2 = $codes_hz_data['filter_dynamic_types2'] ?? [];
+        $excludePreviousPairs = false;
         if(is_array($filterDynamicTypes2) && !empty($filterDynamicTypes2)){
-            $filter_dynamic_codes2 = DynamicFilterService::getFilterDynamic2($plan);
-            if(!empty($filter_dynamic_codes2) || DynamicFilterService::hasStrictEmptyResultFilter($filterDynamicTypes2)){
-                $codesArr = array_intersect($codesArr, $filter_dynamic_codes2); # 返回$codesArr和$filter_dynamic_codes交集
+            // 对数直接过滤最终候选，单选时无需加载整个号码库，反买也不会重新加入排除项。
+            if ((int)$playway === 3 && in_array(DynamicFilterService::EXCLUDE_PREVIOUS_PAIRS, array_column($filterDynamicTypes2, 'type'))) {
+                $excludePreviousPairs = true;
+                $filterDynamicTypes2 = array_filter($filterDynamicTypes2, static function ($filter) {
+                    return (int)($filter['type'] ?? 0) !== DynamicFilterService::EXCLUDE_PREVIOUS_PAIRS;
+                });
+            }
+            if ($filterDynamicTypes2) {
+                $filter_dynamic_codes2 = $excludePreviousPairs
+                    ? DynamicFilterService::getFilterDynamic2($plan, $filterDynamicTypes2)
+                    : DynamicFilterService::getFilterDynamic2($plan);
+                if($excludePreviousPairs || !empty($filter_dynamic_codes2) || DynamicFilterService::hasStrictEmptyResultFilter($filterDynamicTypes2)){
+                    $codesArr = array_intersect($codesArr, $filter_dynamic_codes2);
+                }
             }
         }
 
         $codesArr = is_array($codesArr) ? $codesArr : [];
+        if ($excludePreviousPairs && (!$codesArr || empty($plan))) {
+            return '';
+        }
         $before_count=count($codesArr);
         # 反买号码获取
         if($buy_type==0 && !in_array($tz_type, [22])){ # 22 四定单双
             $codesArr = self::getInverseCodes($codesArr, $code_type);
+        }
+        if ($excludePreviousPairs) {
+            [$currentQihao, $nextQihao] = QihaoService::getKjQiHao((int)$plan->lottery_type);
+            $codesArr = \backend\service\numbers\DynamicType2Service::filterPreviousPairs($plan, $codesArr, $currentQihao, $nextQihao);
         }
 
         //p(['buy_type'=>$buy_type, 'before_count'=>$before_count, 'after_count'=>count($codesArr), 'codesArr'=>$codesArr]);
@@ -2388,8 +2407,8 @@ abstract class BetService extends BaseBetService {
             $t1 = microtime(true);
 
             $plan = UserSysPlans::findOne($planId);
-            $isMonitorBetPlan = (int)$plan->is_number_monitor === 1;
-            if ($isAuto == 1 && $isMonitorBetPlan) {
+            $isMonitorBetPlan = $isAuto == 1 && (int)$plan->is_number_monitor === 1;
+            if ($isMonitorBetPlan) {
                 $periodState = NumberMonitorService::betPeriodState((int)$plan->lottery_type, (string)$qiHao);
                 if ($periodState !== 'active') {
                     return [
@@ -2427,9 +2446,6 @@ abstract class BetService extends BaseBetService {
             $TzSystemsUsersData = TzSystemsUsers::find()->where(['status'=>1])->indexBy('uid')->all();
             $TzSystemsUsers = $TzSystemsUsersData[$plan->uid]??[];
             # 4、投注号码 codes
-            // Number-monitor betting already generated this exact plan's codes
-            // to calculate the attempt amount. Reuse them to avoid running the
-            // potentially expensive filter pipeline a second time.
             $codes = $precomputedCodes ?? BetService::getCodesByPlan($plan);
             $t2 = microtime(true);
             $time_consume1 = ($t2-$t1).'s';
