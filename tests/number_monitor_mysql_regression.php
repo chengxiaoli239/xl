@@ -279,7 +279,7 @@ function monitorStreaks($fileId)
 // Optional isolated load run. No queues or external services are connected by this fixture.
 if (getenv('NUMBER_MONITOR_WALL_LOAD') === '1') {
     addMonitorDraw($db, '1000', '99999');
-    $pool = array_map(static function ($i) { return sprintf('%04d', $i); }, range(0, 4999));
+    $pool = array_map(static function ($i) { return sprintf('%04d', $i); }, range(0, 9499));
     $accounts = [7101 => 200, 7102 => 200, 7103 => 400];
     $db->createCommand()->insert('{{%admin}}', ['id' => 7103, 'username' => 'wall-load-test'])->execute();
     NumberMonitorService::setAccountSchemeLimit(7103, 400);
@@ -290,7 +290,13 @@ if (getenv('NUMBER_MONITOR_WALL_LOAD') === '1') {
             NumberMonitorService::createFile($uid, 8, 'load-' . $offset . '.txt', array_fill(0, $count, ['patterns' => $pool]));
         }
     }
-    checkMonitor((int)NumberMonitorPattern::find()->count() === 4000000, 'unexpected workload size');
+    checkMonitor((int)NumberMonitorPattern::find()->count() === 7600000, 'unexpected workload size');
+    try {
+        NumberMonitorService::createFile(7103, 8, 'extra.txt', [['patterns' => ['0000']]]);
+        throw new RuntimeException('401st scheme accepted');
+    } catch (InvalidArgumentException $expected) {
+        checkMonitor(strpos($expected->getMessage(), '400 套') !== false, 'unexpected limit error');
+    }
     for ($round = 1; $round <= 6; $round++) {
         $period = (string)(1000 + $round);
         $hit = $round % 2 === 1;
@@ -316,6 +322,13 @@ if (getenv('NUMBER_MONITOR_WALL_LOAD') === '1') {
 }
 
 addMonitorDraw($db, '1001', '99999');
+for ($i = 0; $i < 101; $i++) {
+    NumberMonitorService::createFile(7104, 8, 'single-' . $i . '.txt', [['patterns' => ['0000']]]);
+}
+checkMonitor((int)NumberMonitorFile::find()->where(['uid' => 7104])->count() === 101, 'file count overrode scheme quota');
+foreach (NumberMonitorFile::find()->select('id')->where(['uid' => 7104])->column() as $singleId) {
+    NumberMonitorService::deleteFile(7104, (int)$singleId);
+}
 checkMonitor(NumberMonitorService::hasDrawnBetPeriod(8, '1001')
     && !NumberMonitorService::hasDrawnBetPeriod(8, '1002'),
     'monitor betting must distinguish closed periods from future periods');

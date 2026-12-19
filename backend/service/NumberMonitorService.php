@@ -32,12 +32,10 @@ use yii\helpers\StringHelper;
 
 class NumberMonitorService
 {
-    const MAX_FILES_PER_USER = 100;
     const DEFAULT_SCHEMES_PER_USER = 200;
     const MAX_SCHEMES_PER_USER = 800;
     const PLACE_BET_LOCK_SECONDS = 120;
     const PLACE_BET_QUEUE_LOCK_SECONDS = 125;
-    const MAX_PATTERNS_PER_USER = 2000000;
     const MAX_ACTIVE_SCHEMES_PER_LOTTERY = 10000;
     const PROCESS_BATCH_SIZE = 1;
     const UPDATE_BATCH_SIZE = 400;
@@ -385,12 +383,10 @@ class NumberMonitorService
                 $cursor->save(false);
             }
 
-            $fileCount = (int)NumberMonitorFile::find()->where(['uid' => $uid])->count();
             $schemeCount = (int)(new Query())->from(NumberMonitorScheme::tableName() . ' s')
                 ->innerJoin(NumberMonitorFile::tableName() . ' f', 'f.id = s.file_id')
                 ->where(['f.uid' => $uid])->count();
             $schemeLimit = self::schemeLimitForUser($uid);
-            $patternCount = (int)NumberMonitorScheme::find()->where(['uid' => $uid])->sum('pattern_count');
             if (!self::canAddAccountSchemes($schemeCount, count($schemes), $schemeLimit)) {
                 throw new \InvalidArgumentException(sprintf(
                     '该账号的号码监控上限为 %d 套，当前已有 %d 套，本次需要 %d 套',
@@ -398,9 +394,6 @@ class NumberMonitorService
                     $schemeCount,
                     count($schemes)
                 ));
-            }
-            if ($patternCount + $totalPatterns > self::MAX_PATTERNS_PER_USER) {
-                throw new \InvalidArgumentException('账号监控号码累计不能超过 2,000,000 组');
             }
             $activeSchemeCount = (int)(new Query())->from(NumberMonitorScheme::tableName() . ' s')
                 ->innerJoin(NumberMonitorFile::tableName() . ' f', 'f.id = s.file_id')
@@ -435,10 +428,6 @@ class NumberMonitorService
                         ->orderBy(['id' => SORT_ASC])->one();
                 }
                 if (!$file) {
-                    if ($fileCount >= self::MAX_FILES_PER_USER) {
-                        throw new \InvalidArgumentException('账号最多支持 100 个监控文件');
-                    }
-                    $fileCount++;
                     $file = new NumberMonitorFile();
                     $file->setAttributes([
                         'uid' => $uid,
