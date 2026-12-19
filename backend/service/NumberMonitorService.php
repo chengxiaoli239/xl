@@ -302,7 +302,7 @@ class NumberMonitorService
             $totalPatterns += $patternEntryCount;
         }
         if ($totalPatterns > NumberSchemeParser::MAX_PATTERNS_PER_FILE) {
-            throw new \InvalidArgumentException('单个文件不能超过 150,000 组号码');
+            throw new \InvalidArgumentException('单个文件不能超过 ' . number_format(NumberSchemeParser::MAX_PATTERNS_PER_FILE) . ' 组号码');
         }
 
         $importLock = self::acquireAccountSchemeImportLock($uid);
@@ -421,11 +421,17 @@ class NumberMonitorService
             };
             $file = null;
             $activeAdded = 0;
+            // Legacy columns have no capacity flag. Only the batch that started a column
+            // may extend it past 15. Older partial columns still fill left to right to 15.
+            $batchColumns = NumberMonitorScheme::find()->select('file_id')->where([
+                'uid' => $uid, 'lottery_type' => $lotteryType, 'batch_token' => $batchToken, 'line_no' => 1,
+            ]);
             foreach ($schemes as $index => $scheme) {
                 if ($fillExisting) {
                     $file = NumberMonitorFile::find()
                         ->where(['uid' => $uid, 'lottery_type' => $lotteryType])
                         ->andWhere(['<', 'scheme_count', NumberSchemeParser::MAX_SCHEMES_PER_FILE])
+                        ->andWhere(['or', ['<>', 'scheme_count', 15], ['in', 'id', $batchColumns]])
                         ->orderBy(['id' => SORT_ASC])->one();
                 }
                 if (!$file) {

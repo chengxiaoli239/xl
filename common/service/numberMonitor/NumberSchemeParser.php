@@ -7,9 +7,9 @@ use InvalidArgumentException;
 class NumberSchemeParser
 {
     const MAX_FILE_BYTES = 2097152;
-    const MAX_SCHEMES_PER_FILE = 15;
+    const MAX_SCHEMES_PER_FILE = 25;
     const MAX_PATTERNS_PER_SCHEME = 10000;
-    const MAX_PATTERNS_PER_FILE = 150000;
+    const MAX_PATTERNS_PER_FILE = self::MAX_SCHEMES_PER_FILE * self::MAX_PATTERNS_PER_SCHEME;
 
     public static function parse($content): array
     {
@@ -68,7 +68,7 @@ class NumberSchemeParser
 
             $totalPatterns += count($patterns);
             if ($totalPatterns > self::MAX_PATTERNS_PER_FILE) {
-                throw new InvalidArgumentException('单个文件不能超过 150,000 组号码');
+                throw new InvalidArgumentException('单个文件不能超过 ' . number_format(self::MAX_PATTERNS_PER_FILE) . ' 组号码');
             }
             $fixedCount = 0;
             foreach (str_split(reset($patterns)) as $digit) {
@@ -82,7 +82,7 @@ class NumberSchemeParser
                 'patterns' => array_values($patterns),
             ];
             if (count($schemes) > self::MAX_SCHEMES_PER_FILE) {
-                throw new InvalidArgumentException('单个文件最多支持 15 套方案');
+                throw new InvalidArgumentException('单个文件最多支持 ' . self::MAX_SCHEMES_PER_FILE . ' 套方案');
             }
         }
 

@@ -276,6 +276,45 @@ function monitorStreaks($fileId)
     }, $rows);
 }
 
+// Optional isolated load run. No queues or external services are connected by this fixture.
+if (getenv('NUMBER_MONITOR_WALL_LOAD') === '1') {
+    addMonitorDraw($db, '1000', '99999');
+    $pool = array_map(static function ($i) { return sprintf('%04d', $i); }, range(0, 4999));
+    $accounts = [7101 => 200, 7102 => 200, 7103 => 400];
+    $db->createCommand()->insert('{{%admin}}', ['id' => 7103, 'username' => 'wall-load-test'])->execute();
+    NumberMonitorService::setAccountSchemeLimit(7103, 400);
+    foreach ($accounts as $uid => $size) {
+        $capacity = $size === 400 ? 25 : 15;
+        for ($offset = 0; $offset < $size; $offset += $capacity) {
+            $count = min($capacity, $size - $offset);
+            NumberMonitorService::createFile($uid, 8, 'load-' . $offset . '.txt', array_fill(0, $count, ['patterns' => $pool]));
+        }
+    }
+    checkMonitor((int)NumberMonitorPattern::find()->count() === 4000000, 'unexpected workload size');
+    for ($round = 1; $round <= 6; $round++) {
+        $period = (string)(1000 + $round);
+        $hit = $round % 2 === 1;
+        addMonitorDraw($db, $period, $hit ? '01234' : '99999');
+        $start = microtime(true);
+        checkMonitor(NumberMonitorService::processPendingDraws(8) === 1, 'missing wall draw');
+        $processed = microtime(true);
+        foreach ($accounts as $uid => $size) {
+            $panel = NumberMonitorService::dashboardData($uid, 8);
+            $rows = array_merge(...array_column($panel['files'], 'schemes'));
+            checkMonitor(count($rows) === $size && $panel['latest_draw_id'] === $panel['processed_draw_id'], 'stale dashboard');
+            foreach ($rows as $row) {
+                checkMonitor((string)$row['last_qihao'] === $period && (int)$row['current_status'] === ($hit ? 1 : 2)
+                    && (int)$row['streak_count'] === 1 && !(int)$row['bet_mode'], 'unexpected scheme state');
+            }
+            json_encode($panel, JSON_THROW_ON_ERROR);
+        }
+        printf("wall round %d: draw %.1f ms, three dashboards %.1f ms\n", $round, ($processed - $start) * 1000, (microtime(true) - $processed) * 1000);
+        checkMonitor(NumberMonitorService::processPendingDraws(8) === 0, 'replayed wall draw');
+    }
+    echo "number_monitor_wall_load: OK\n";
+    exit;
+}
+
 addMonitorDraw($db, '1001', '99999');
 checkMonitor(NumberMonitorService::hasDrawnBetPeriod(8, '1001')
     && !NumberMonitorService::hasDrawnBetPeriod(8, '1002'),
@@ -389,13 +428,18 @@ checkMonitor($crossColumn['id'] === $folderTargets[3]
 foreach ($folderFiles as $file) {
     NumberMonitorService::deleteFile(125, (int)$file->id);
 }
+$oldFile = NumberMonitorService::createFile(126, 8, 'old.txt', array_fill(0, 15, $folderScheme));
+$oldIds = NumberMonitorScheme::find()->select('id')->where(['file_id' => $oldFile['id']])->orderBy('line_no')->column();
 $folderIds = [];
-for ($number = 1; $number <= 16; $number++) {
-    $folderIds[] = NumberMonitorService::createFile(126, 8, 'sixteen-files', [$folderScheme], true)['id'];
+for ($number = 1; $number <= 26; $number++) {
+    $folderIds[] = NumberMonitorService::createFile(126, 8, 'folder', [$folderScheme], true,
+        [], 'new-folder', 'source-' . $number)['id'];
 }
 checkMonitor(count(array_unique($folderIds)) === 2
-    && count(array_unique(array_slice($folderIds, 0, 15))) === 1
-    && $folderIds[15] !== $folderIds[14], 'folder with more than 15 files did not start a second column');
+    && count(array_unique(array_slice($folderIds, 0, 25))) === 1
+    && $folderIds[25] !== $folderIds[24], 'folder with more than 25 files did not start a second column');
+checkMonitor($oldIds === NumberMonitorScheme::find()->select('id')->where(['file_id' => $oldFile['id']])
+    ->orderBy('line_no')->column(), 'old 15-scheme column changed');
 foreach (NumberMonitorFile::find()->where(['uid' => 126])->all() as $file) {
     NumberMonitorService::deleteFile(126, (int)$file->id);
 }

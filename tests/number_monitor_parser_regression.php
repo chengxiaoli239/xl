@@ -45,11 +45,16 @@ $commaSeparatedPatterns = array_map(function ($pattern) {
     return implode(',', str_split($pattern));
 }, $allFourDigitPatterns);
 $largeScheme = implode(' ', $commaSeparatedPatterns);
-$largeContent = implode("\n\n", array_fill(0, 15, $largeScheme));
+foreach ([15, 16, 25] as $size) {
+    if (count(NumberSchemeParser::parse(implode("\n\n", array_fill(0, $size, '1234')))) !== $size) {
+        throw new RuntimeException('valid scheme count rejected');
+    }
+}
+$largeContent = implode("\n\n", array_fill(0, 25, $largeScheme));
 $largeSchemes = NumberSchemeParser::parse($largeContent);
-if (count($largeSchemes) !== 15 || $largeSchemes[0]['pattern_count'] !== 10000
-    || array_sum(array_column($largeSchemes, 'pattern_count')) !== 150000) {
-    throw new RuntimeException('large schemes and files must accept the 150000 pattern limit');
+if (count($largeSchemes) !== 25 || $largeSchemes[0]['pattern_count'] !== 10000
+    || array_sum(array_column($largeSchemes, 'pattern_count')) !== 250000) {
+    throw new RuntimeException('large schemes and files must accept the 250000 pattern limit');
 }
 try {
     NumberSchemeParser::parse($largeScheme . ' ' . $allFourDigitPatterns[0]);
@@ -57,7 +62,7 @@ try {
 } catch (InvalidArgumentException $expected) {
 }
 try {
-    NumberSchemeParser::parse(implode("\n\n", array_fill(0, 16, '1234')));
+    NumberSchemeParser::parse(implode("\n\n", array_fill(0, 26, '1234')));
     throw new RuntimeException('scheme count limit must be enforced');
 } catch (InvalidArgumentException $expected) {
 }

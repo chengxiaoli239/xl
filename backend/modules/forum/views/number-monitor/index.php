@@ -80,7 +80,7 @@ $stateJson = Json::htmlEncode($dashboard);
                 <div class="nm-import-head">
                     <div>
                         <h2>添加号码文件</h2>
-                        <span class="nm-muted" id="nm-account-scheme-capacity">每个账号默认 200 套，管理员可单独设置至 800 套；每个 TXT 最多 15 套，每套最多 10,000 组（保留重复号码）</span>
+                        <span class="nm-muted" id="nm-account-scheme-capacity">每个账号默认 200 套，管理员可单独设置至 800 套；每个 TXT 最多 25 套，每套最多 10,000 组（保留重复号码）</span>
                     </div>
                     <div class="nm-mobile-draws-action">
                         <button type="button" id="nm-mobile-draws-toggle" aria-label="查看最近开奖号" aria-controls="nm-draws-panel" aria-expanded="false">
@@ -119,6 +119,8 @@ $stateJson = Json::htmlEncode($dashboard);
                         <button type="button" id="nm-alert-settings" class="nm-alert-settings-button" aria-pressed="false" title="设置遗漏声音提醒"><i class="fa fa-bell-o" aria-hidden="true"></i><span>声音提醒</span></button>
                         <span id="nm-alert-status" class="nm-alert-status" role="status" aria-live="polite">声音提醒关闭</span>
                     <?php endif; ?>
+                    <button type="button" id="nm-wall-draws" class="nm-button nm-button-secondary" aria-controls="nm-draws-panel" aria-expanded="false">最近开奖</button>
+                    <button type="button" id="nm-wall" class="nm-button nm-button-primary" aria-pressed="false" title="仅显示监控方案和最近开奖">大屏监控</button>
                     <button type="button" id="nm-fullscreen" class="nm-fullscreen-button" aria-label="全屏查看号码监控" title="全屏查看"><i class="fa fa-expand" aria-hidden="true"></i></button>
                     <span id="nm-sync-state" class="nm-sync-state">实时同步中</span>
                 </div>
@@ -565,6 +567,53 @@ $stateJson = Json::htmlEncode($dashboard);
 .nm-mode-detail .nm-streak-button .nm-streak{gap:3px;min-width:48px;padding:5px 6px;font-size:11px}
 .number-monitor:fullscreen,.number-monitor.nm-focus-mode{position:fixed!important;inset:0!important;z-index:3000;width:100vw!important;height:100dvh!important;max-width:none!important;margin:0!important;overflow:auto!important;border-radius:0!important}
 body.nm-page-focus-open{overflow:hidden}
+#nm-wall-draws{display:none}
+@media(min-width:1601px){
+    .number-monitor .nm-workspace{grid-template-columns:minmax(0,1fr) 172px}
+    .number-monitor .nm-draw-row{padding:8px;gap:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .number-monitor .nm-draw-issue{font:600 13px Arial,sans-serif}
+    .number-monitor .nm-draw-code{letter-spacing:.04em!important;padding:0;font-size:15px}
+}
+.number-monitor.nm-wall{padding:5px!important;min-height:0!important;overflow:hidden!important}
+.nm-wall .nm-heading,.nm-wall .nm-import-panel,.nm-wall .nm-retention-setting,.nm-wall .nm-admin-queue-guide,
+.nm-wall .nm-account-performance,.nm-wall .nm-view-switch,.nm-wall #nm-fullscreen{display:none!important}
+.nm-wall .nm-workspace{height:100%;min-height:0;gap:6px}
+.nm-wall .nm-main{display:flex;flex-direction:column;height:100%;min-height:0}
+.nm-wall .nm-board-heading{flex:none;margin:0 0 5px;flex-wrap:wrap;gap:4px}
+.nm-wall .nm-board-viewport{flex:1;min-height:0;overflow:auto;padding:0}
+.nm-wall .nm-board{gap:4px;min-height:100%}
+.nm-wall .nm-file-column{container-type:inline-size;display:flex;flex-direction:column;flex:0 0 max(106px,calc(10% - 3.6px));width:auto}
+.nm-wall .nm-file-top{flex:none;padding:3px;line-height:16px}
+.nm-wall .nm-scheme-list{flex:1;display:grid;grid-auto-rows:max(28px,calc((100dvh - 120px)/20));gap:0;padding:0 2px}
+.nm-wall .nm-scheme{min-height:0;padding:0;line-height:1}
+.nm-wall .nm-scheme-view{font-size:clamp(11px,.62vw,16px);padding:0}
+.nm-wall .nm-scheme-order{padding-right:2px;margin-right:2px}
+.nm-wall .nm-streak-button .nm-streak{font-size:clamp(11px,.62vw,16px);padding:3px 1px}
+.nm-wall .nm-scheme-menu-trigger{padding:3px 1px}
+@container (max-width:155px){
+    .nm-wall .nm-scheme-primary{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 3px;line-height:13px;font:600 11px/13px Arial,sans-serif}
+    .nm-wall .nm-scheme-order{border:0;margin:0;padding:0}
+    .nm-wall .nm-scheme-quantity{grid-column:1/-1;grid-row:2}
+    .nm-wall .nm-bet-mode-mini{grid-column:2;grid-row:1;height:12px}
+    .nm-wall .nm-streak-button .nm-streak{font:700 12px/1.1 Arial,sans-serif}
+    .nm-wall .nm-scheme{min-height:27px}
+}
+@media(min-width:1800px){
+    .nm-wall .nm-file-column{flex-basis:calc(6.25% - 3.75px)}
+    .nm-wall .nm-scheme-list{grid-template-rows:repeat(25,minmax(27px,1fr))}
+}
+@media(min-width:1250px){
+    .number-monitor.nm-wall .nm-workspace{display:grid;grid-template-columns:minmax(0,1fr) clamp(164px,8.6vw,220px);grid-template-rows:minmax(0,1fr)}
+    .nm-wall .nm-draws{display:flex;position:static;flex-direction:column;height:100%;min-height:0}
+    .nm-wall #nm-mobile-draws-close{display:none}
+    .nm-wall .nm-draws-heading{padding:8px}
+    .nm-wall .nm-draws-heading>div{display:flex;align-items:center;gap:6px}
+    .nm-wall .nm-draw-list{display:grid;grid-auto-rows:minmax(21px,1fr);flex:1;max-height:none;min-height:0}
+    .nm-wall .nm-draw-row{padding:0 6px;gap:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
+    .nm-wall .nm-draw-issue{font:600 clamp(12px,.66vw,16px) Arial,sans-serif}
+    .nm-wall .nm-draw-code{font-size:clamp(14px,.8vw,19px);letter-spacing:.04em!important;padding:0}
+}
+@media(max-width:1249px){.nm-wall #nm-wall-draws{display:block}}
 @media(min-height:850px){.nm-scheme{min-height:clamp(30px,calc((100dvh - 300px)/15),46px)}}
 @media(max-width:1600px){
     .nm-workspace{display:block}
@@ -1539,6 +1588,7 @@ function numberMonitorRetryDelay(failureCount) {
         root.classList.remove('nm-mobile-draws-open');
         drawsBackdrop.hidden = true;
         drawsToggle.setAttribute('aria-expanded', 'false');
+        document.getElementById('nm-wall-draws').setAttribute('aria-expanded', 'false');
         document.getElementById('nm-draws-panel').removeAttribute('role');
         document.getElementById('nm-draws-panel').removeAttribute('aria-modal');
         document.body.classList.remove('nm-dialog-open');
@@ -1551,6 +1601,7 @@ function numberMonitorRetryDelay(failureCount) {
         root.classList.add('nm-mobile-draws-open');
         drawsBackdrop.hidden = false;
         drawsToggle.setAttribute('aria-expanded', 'true');
+        document.getElementById('nm-wall-draws').setAttribute('aria-expanded', 'true');
         document.getElementById('nm-draws-panel').setAttribute('role', 'dialog');
         document.getElementById('nm-draws-panel').setAttribute('aria-modal', 'true');
         document.body.classList.add('nm-dialog-open');
@@ -2101,6 +2152,16 @@ function numberMonitorRetryDelay(failureCount) {
 
     function updateFullscreenButton() {
         var active = document.fullscreenElement === root || root.classList.contains('nm-focus-mode');
+        if (!active && root.classList.contains('nm-wall')) {
+            root.classList.remove('nm-wall');
+            root.classList.toggle('nm-mode-detail', displayMode === 'detail');
+            closeDraws();
+        }
+        var wall = root.classList.contains('nm-wall');
+        var wallButton = document.getElementById('nm-wall');
+        wallButton.textContent = wall ? '退出大屏' : '大屏监控';
+        wallButton.setAttribute('aria-pressed', wall ? 'true' : 'false');
+        wallButton.title = wall ? '退出大屏' : '仅显示监控方案和最近开奖';
         var button = document.getElementById('nm-fullscreen');
         button.setAttribute('aria-label', active ? '退出全屏' : '全屏查看号码监控');
         button.setAttribute('aria-pressed', active ? 'true' : 'false');
@@ -2155,7 +2216,7 @@ function numberMonitorRetryDelay(failureCount) {
         if (capacityLabel && canEdit) {
             var accountSchemeCount = Number(state.account_scheme_count || 0);
             var accountSchemeLimit = Number(state.account_scheme_limit || 200);
-            capacityLabel.textContent = '当前账号 ' + accountSchemeCount + '/' + accountSchemeLimit + ' 套；管理员可设置至 800 套。每个 TXT 最多 15 套，每套最多 10,000 组（保留重复号码）';
+            capacityLabel.textContent = '当前账号 ' + accountSchemeCount + '/' + accountSchemeLimit + ' 套；管理员可设置至 800 套。每个 TXT 最多 25 套，每套最多 10,000 组（保留重复号码）';
         }
         var latestIssue = state.draws && state.draws.length ? String(state.draws[0].qihao || '') : '';
         document.getElementById('nm-current-issue').textContent = latestIssue ? '最新 ' + latestIssue : '等待开奖';
@@ -2746,6 +2807,17 @@ function numberMonitorRetryDelay(failureCount) {
     document.getElementById('nm-color-red-black').addEventListener('click', function () { setColorMode('red-black'); });
     document.getElementById('nm-color-green-red').addEventListener('click', function () { setColorMode('green-red'); });
     document.getElementById('nm-fullscreen').addEventListener('click', toggleFullscreen);
+    document.getElementById('nm-wall-draws').addEventListener('click', openDraws);
+    document.getElementById('nm-wall').addEventListener('click', function () {
+        if (root.classList.contains('nm-wall')) return exitFocusMode();
+        root.classList.add('nm-wall');
+        root.classList.remove('nm-mode-detail');
+        if (document.fullscreenElement === root || root.classList.contains('nm-focus-mode')) {
+            updateFullscreenButton();
+        } else {
+            toggleFullscreen();
+        }
+    });
     var alertSettingsButton = document.getElementById('nm-alert-settings');
     var alertDialog = document.getElementById('nm-alert-dialog');
     if (alertSettingsButton && alertDialog && canEdit) {
@@ -2832,7 +2904,7 @@ function numberMonitorRetryDelay(failureCount) {
         if (event.target.dataset.closeBatchExport) closeBatchExport();
     });
     window.addEventListener('resize', function () {
-        if (window.innerWidth > 1600) closeDraws();
+        if (window.innerWidth > 1600 || (root.classList.contains('nm-wall') && window.innerWidth >= 1250)) closeDraws();
     });
 
     document.getElementById('nm-lottery-type').addEventListener('change', function (event) {
