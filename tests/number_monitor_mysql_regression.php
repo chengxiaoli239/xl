@@ -16,6 +16,7 @@ require dirname(__DIR__) . '/console/migrations/m261115_000002_add_occurrence_co
 require dirname(__DIR__) . '/console/migrations/m261125_000001_add_number_monitor_betting.php';
 require dirname(__DIR__) . '/console/migrations/m261128_000001_create_number_monitor_account_metrics.php';
 require dirname(__DIR__) . '/console/migrations/m261128_000002_add_number_monitor_account_scheme_limit.php';
+require dirname(__DIR__) . '/console/migrations/m261218_000002_add_monitor_previous_streak.php';
 
 use backend\models\NumberMonitorFile;
 use backend\models\NumberMonitorBetGroup;
@@ -278,6 +279,7 @@ function monitorStreaks($fileId)
 
 // Optional isolated load run. No queues or external services are connected by this fixture.
 if (getenv('NUMBER_MONITOR_WALL_LOAD') === '1') {
+    (new m261218_000002_add_monitor_previous_streak())->up();
     addMonitorDraw($db, '1000', '99999');
     $pool = array_map(static function ($i) { return sprintf('%04d', $i); }, range(0, 9499));
     $accounts = [7101 => 200, 7102 => 200, 7103 => 400];
@@ -310,7 +312,8 @@ if (getenv('NUMBER_MONITOR_WALL_LOAD') === '1') {
             checkMonitor(count($rows) === $size && $panel['latest_draw_id'] === $panel['processed_draw_id'], 'stale dashboard');
             foreach ($rows as $row) {
                 checkMonitor((string)$row['last_qihao'] === $period && (int)$row['current_status'] === ($hit ? 1 : 2)
-                    && (int)$row['streak_count'] === 1 && !(int)$row['bet_mode'], 'unexpected scheme state');
+                    && (int)$row['streak_count'] === 1 && !(int)$row['bet_mode']
+                    && (int)$row['previous_streak_count'] === ($round === 1 ? 0 : 1), 'unexpected scheme state');
             }
             json_encode($panel, JSON_THROW_ON_ERROR);
         }
@@ -374,17 +377,35 @@ checkMonitor(monitorStreaks($fileId) === [
 addMonitorDraw($db, '1003', '12346');
 checkMonitor(NumberMonitorService::processPendingDraws(8) === 1, 'second draw not processed');
 checkMonitor((int)monitorStreaks($fileId)[0]['streak_count'] === 2, 'consecutive hits were not counted');
+checkMonitor(!NumberMonitorService::dashboardData(123, 8)['supports_previous_streak'], 'old schema should still work');
+$migration = new m261218_000002_add_monitor_previous_streak();
+$migration->up();
+$migration->up();
+checkMonitor(NumberMonitorService::dashboardData(123, 8)['supports_previous_streak'], 'new schema not detected');
+$migration->down();
+checkMonitor(!NumberMonitorService::dashboardData(123, 8)['supports_previous_streak'], 'rollback did not remove previous streak support');
+$migration->up();
+checkMonitor(NumberMonitorService::dashboardData(123, 8)['supports_previous_streak'], 'reapplying migration did not restore previous streak support');
 addMonitorDraw($db, '1004', '98765');
 checkMonitor(NumberMonitorService::processPendingDraws(8) === 1, 'third draw not processed');
 checkMonitor((int)monitorStreaks($fileId)[0]['streak_count'] === 1
     && (int)monitorStreaks($fileId)[1]['streak_count'] === 3, 'miss streak transition is incorrect');
 
+$streaks = NumberMonitorService::dashboardData(123, 8)['files'][0]['schemes'];
+checkMonitor((int)$streaks[0]['previous_streak_count'] === 2 && (int)$streaks[1]['previous_streak_count'] === 0,
+    'previous streak must be captured only when the status changes');
+addMonitorDraw($db, '10041', '98765');
+NumberMonitorService::processPendingDraws(8);
+$first = NumberMonitorService::dashboardData(123, 8)['files'][0]['schemes'][0];
+checkMonitor((int)$first['previous_streak_count'] === 2 && (int)$first['streak_count'] === 2, 'previous streak lost');
 NumberMonitorService::setFileStatus(123, $fileId, false);
 $paused = monitorStreaks($fileId);
 addMonitorDraw($db, '1005', '12345');
 checkMonitor(monitorStreaks($fileId) === $paused, 'paused file changed during draw processing');
 NumberMonitorService::setFileStatus(123, $fileId, true);
 checkMonitor((int)monitorStreaks($fileId)[0]['current_status'] === 0, 'resume did not reset streak');
+checkMonitor((int)NumberMonitorService::dashboardData(123, 8)['files'][0]['schemes'][0]['previous_streak_count'] === 0,
+    'resume must not reuse an old streak');
 checkMonitor(NumberMonitorService::dashboardData(123, 8)['processed_draw_id']
     === NumberMonitorService::dashboardData(123, 8)['latest_draw_id'], 'resume replayed paused draws');
 addMonitorDraw($db, '1006', '12345');

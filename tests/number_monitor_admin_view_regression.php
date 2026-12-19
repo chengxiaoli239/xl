@@ -90,6 +90,10 @@ $own = renderMonitor(true, 1);
 checkView(strpos($own, 'aria-label="导入号码方案" hidden') === false,
     'admin own view cannot import');
 $member = renderMonitor(false, 2);
+checkView(strpos($member, 'id="nm-alert-settings"') !== false && strpos($member, '<span>提醒设置</span>') !== false
+    && substr_count($member, 'class="nm-turn-rule"') === 2 && strpos($member, '开启错转中') !== false
+    && strpos($member, '开启中转错') !== false && strpos($otherOwner, 'id="nm-alert-settings"') === false,
+    'member transition settings or read-only isolation missing');
 checkView(strpos($member, 'id="nm-wall"') !== false && strpos($member, 'id="nm-fullscreen"') !== false
     && strpos($member, '每个 TXT 最多 25 套') !== false && strpos($member, '每个 TXT 最多 15 套') === false,
     'member wall view or import capacity label missing');

@@ -22,7 +22,7 @@ assert.match(view, /hiddenHeartbeatMs = 30 \* 1000/,
     'hidden tabs must keep checking lightweight status at a low frequency');
 assert.match(view, /Notification\.requestPermission\(\)/,
     'desktop notifications must require explicit browser permission');
-assert.match(view, /new Notification\('号码监控遗漏提醒'/,
+assert.match(view, /new Notification\('号码监控提醒'/,
     'a background page must notify after a processed draw reaches the alert threshold');
 assert.match(view, /if \(document\.hidden\) \{\s*scheduleNextPoll\(false\);\s*\} else \{\s*loadData\(\);/,
     'returning to the page must immediately reload the full monitor data');
@@ -67,6 +67,32 @@ assert.deepEqual(JSON.parse(JSON.stringify(allEnabled.files)), [
 ]);
 
 const oneFileMuted = sandbox.matches(files, 3, {'2': false});
+const turnRules = sandbox.numberMonitorTurnRules({
+    1:{enabled:true, before:3, after:2, color:'#123456', sound:true},
+    2:{enabled:true, before:2, after:3, color:'#fceb00', sound:false}
+});
+const turnScheme = {current_status:1, previous_streak_count:4, streak_count:2, last_qihao:'101'};
+const reverse = {current_status:2, previous_streak_count:2, streak_count:3, last_qihao:'101', bet_mode:1, bet_sound_misses:3};
+const turnFiles = [{id:3, status:1, schemes:[turnScheme, reverse]}];
+assert.equal(sandbox.numberMonitorTurnMatch(turnScheme, turnRules, '101').color, '#123456');
+assert.equal(sandbox.numberMonitorTurnMatch(reverse, turnRules, '101').color, '#fceb00');
+assert.equal(sandbox.numberMonitorTurnMatch(turnScheme, turnRules, '102'), null);
+assert.equal(sandbox.numberMonitorTurnMatch(turnScheme, sandbox.numberMonitorTurnRules(), '101'), null);
+for (const changes of [{streak_count:1}, {streak_count:3}, {previous_streak_count:2}, {previous_streak_count:undefined}, {current_status:0}]) {
+    assert.equal(sandbox.numberMonitorTurnMatch({...turnScheme, ...changes}, turnRules, '101'), null);
+}
+assert.equal(sandbox.numberMonitorTurnInk('#ffffff'), '#000');
+assert.equal(sandbox.numberMonitorTurnInk('#000000'), '#fff');
+const invalid = sandbox.numberMonitorTurnRules({1:{enabled:true, before:0, after:1, color:'" bad'}});
+assert.equal(invalid[1].enabled, false);
+assert.match(invalid[1].color, /^#[a-f0-9]{6}$/i);
+assert.equal(sandbox.matches(turnFiles, 3, {}, turnRules, '101', true).count, 1, 'silent turn overrides omission');
+assert.equal(sandbox.matches(turnFiles, 3, {3:false}, turnRules, '101', false).count, 0);
+assert.equal(sandbox.matches(files, 3, {}, turnRules, '101', false).count, 0, 'turn-only mode');
+turnRules[2].sound = true;
+assert.equal(sandbox.matches(turnFiles, 3, {}, turnRules, '101', true).count, 2, 'dual match counts once');
+turnFiles[0].status = 0;
+assert.equal(sandbox.matches(turnFiles, 3, {}, turnRules, '101', true).count, 0);
 assert.equal(oneFileMuted.count, 3, 'per-file opt-out must exclude that column from reminders');
 assert.equal(sandbox.threshold(oneFileMuted.count, 4), false, 'minimum matched scheme count must gate a reminder');
 assert.equal(sandbox.threshold(allEnabled.count, 3), true, 'the configured minimum matched scheme count must allow a reminder');

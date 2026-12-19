@@ -116,7 +116,7 @@ $stateJson = Json::htmlEncode($dashboard);
                         <button type="button" id="nm-mode-detail" aria-pressed="false">详细</button>
                     </div>
                     <?php if ($ownerUid === $ownUid): ?>
-                        <button type="button" id="nm-alert-settings" class="nm-alert-settings-button" aria-pressed="false" title="设置遗漏声音提醒"><i class="fa fa-bell-o" aria-hidden="true"></i><span>声音提醒</span></button>
+                        <button type="button" id="nm-alert-settings" class="nm-alert-settings-button" aria-pressed="false" aria-label="提醒设置" title="设置颜色和声音提醒"><i class="fa fa-bell-o" aria-hidden="true"></i><span>提醒设置</span></button>
                         <span id="nm-alert-status" class="nm-alert-status" role="status" aria-live="polite">声音提醒关闭</span>
                     <?php endif; ?>
                     <button type="button" id="nm-wall-draws" class="nm-button nm-button-secondary" aria-controls="nm-draws-panel" aria-expanded="false">最近开奖</button>
@@ -361,21 +361,37 @@ $stateJson = Json::htmlEncode($dashboard);
             <section class="nm-alert-panel" role="dialog" aria-modal="true" aria-labelledby="nm-alert-title" tabindex="-1">
                 <header class="nm-alert-header">
                     <div class="nm-alert-icon"><i class="fa fa-bell" aria-hidden="true"></i></div>
-                <div><h2 id="nm-alert-title">遗漏声音提醒</h2><p>仅监控期数在此设置；遗漏投注期数单独保存在每套投注方案。</p></div>
-                    <button type="button" id="nm-alert-close" aria-label="关闭声音提醒设置"><i class="fa fa-times" aria-hidden="true"></i></button>
+                    <div><h2 id="nm-alert-title">提醒设置</h2><p>仅保存在本浏览器，按账号和彩种区分。不会修改投注设置。</p></div>
+                    <button type="button" id="nm-alert-close" aria-label="关闭提醒设置"><i class="fa fa-times" aria-hidden="true"></i></button>
                 </header>
                 <div class="nm-alert-content">
-                    <label class="nm-alert-enable"><input type="checkbox" id="nm-alert-enabled"><span><strong>开启声音提醒</strong><small>默认关闭；浏览器后台页会低频检查开奖状态</small></span></label>
+                    <label class="nm-alert-enable"><input type="checkbox" id="nm-alert-enabled"><span><strong>声音总开关</strong><small>关闭后仍会标色。响铃受下方套数和文件开关控制。</small></span></label>
+                    <div id="nm-turn-settings" hidden>
+                        <strong>中错转换提醒</strong>
+                        <p>只在后一段刚达到指定期数时标色。点击色块可换色，当期是否响铃以该行设置为准。</p>
+                        <?php foreach ([1 => ['错', '中'], 2 => ['中', '错']] as $target => [$before, $after]): ?>
+                            <div class="nm-turn-rule" data-target="<?= $target ?>" role="group" aria-label="<?= $before ?>转<?= $after ?>">
+                                <label><input type="checkbox" class="nm-turn-on" aria-label="开启<?= $before ?>转<?= $after ?>">连<?= $before ?>至少</label>
+                                <label><input type="number" class="nm-turn-before" min="1" max="10000" step="1" inputmode="numeric" aria-label="连<?= $before ?>至少期数">期</label>
+                                <label>再<?= $after ?><input type="number" class="nm-turn-after" min="1" max="10000" step="1" inputmode="numeric" aria-label="再<?= $after ?>期数">期</label>
+                                <div class="nm-turn-options">
+                                    <input type="color" class="nm-turn-color" aria-label="<?= $before ?>转<?= $after ?>颜色">
+                                    <label><input type="checkbox" class="nm-turn-sound">响铃</label>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                        <label class="nm-turn-legacy"><input type="checkbox" id="nm-alert-legacy" checked>同时保留原有遗漏响铃</label>
+                    </div>
                     <div class="nm-alert-thresholds">
                         <label><span>仅监控错达到</span><span><input type="number" id="nm-alert-monitor-misses" min="1" max="10000" step="1" value="3"><b>期</b></span></label>
                         <label><span>同时至少</span><span><input type="number" id="nm-alert-min-count" min="1" max="10000" step="1" value="1"><b>套</b></span></label>
                     </div>
-                    <p class="nm-alert-bet-note">遗漏投注的提示期数在每套投注设置中单独配置，默认跟随“连续错满”启投期数。</p>
-                    <div class="nm-alert-file-heading"><strong>哪些文件参与提醒</strong><small>每列可单独开关；暂停监控的文件不会触发</small></div>
+                    <p class="nm-alert-bet-note">遗漏投注的提示期数在每套投注设置中单独配置；转换提醒按上方设置。</p>
+                    <div class="nm-alert-file-heading"><strong>参与响铃的文件</strong><small>静音不影响标色，暂停监控则不提醒</small></div>
                     <div class="nm-alert-file-list" id="nm-alert-file-list"></div>
                     <div id="nm-alert-notification-status" class="nm-alert-feedback" role="status" aria-live="polite"></div>
-                    <div id="nm-alert-feedback" class="nm-alert-feedback" role="status" aria-live="polite"></div>
                 </div>
+                <div id="nm-alert-feedback" class="nm-alert-feedback" role="status" aria-live="polite"></div>
                 <footer class="nm-alert-footer">
                     <button type="button" id="nm-alert-test" class="nm-button nm-button-secondary"><i class="fa fa-volume-up" aria-hidden="true"></i> 试听并启用声音</button>
                     <button type="button" id="nm-alert-notification" class="nm-button nm-button-secondary"><i class="fa fa-desktop" aria-hidden="true"></i> 开启桌面通知</button>
@@ -927,11 +943,70 @@ html[data-xl-theme="dark"] body.xl-admin-shell .nm-alert-icon{background:#3a3021
 html[data-xl-theme="dark"] body.xl-admin-shell .nm-monitor-sound-fields,html[data-xl-theme="dark"] body.xl-admin-shell .nm-bet-sound-controls{border-color:#34445b;background:#1c2939}
 html[data-xl-theme="dark"] body.xl-admin-shell .nm-monitor-sound-threshold input,html[data-xl-theme="dark"] body.xl-admin-shell .nm-bet-sound-threshold input,html[data-xl-theme="dark"] body.xl-admin-shell .nm-sound-test-button{border-color:#43536a;background:#202e40;color:#aac1ff}
 @media(max-width:760px){.nm-monitor-sound-fields,.nm-bet-sound-controls{gap:8px;padding:8px}.nm-monitor-sound-fields>small,.nm-bet-sound-controls>small{font-size:9px}}
+.nm-alert-panel{grid-template-rows:auto minmax(0,1fr) auto auto;width:min(520px,100%);max-width:100%;min-width:0}
+.nm-alert-panel #nm-alert-feedback{margin:0;padding:6px 16px;font-size:12px}
+.nm-alert-panel .nm-alert-content{min-width:0}
+#nm-turn-settings{margin-top:16px;font-size:13px}
+#nm-turn-settings p{font-size:12px;margin:4px 0 8px;line-height:1.5}
+.nm-turn-rule,.nm-turn-rule label,.nm-turn-options,.nm-turn-legacy{display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap}
+.nm-turn-rule{flex-wrap:wrap;gap:6px 10px;padding:8px 0;border-bottom:1px solid var(--xl-border,var(--nm-line))}
+.nm-turn-rule label,.nm-turn-legacy{font-weight:500;cursor:pointer;min-height:34px}
+.nm-turn-rule input[type=number],.nm-turn-color{width:64px;height:34px;box-sizing:border-box;padding:2px;border:1px solid var(--xl-border,var(--nm-line));border-radius:6px;background:var(--xl-surface,var(--nm-paper));color:inherit;text-align:center;font-variant-numeric:tabular-nums}
+.nm-turn-options{margin-left:auto;gap:12px}.nm-turn-color{width:44px;cursor:pointer}
+#nm-turn-settings input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--nm-teal);cursor:pointer}
+.nm-turn-legacy{margin-top:10px}.nm-alert-panel :focus-visible{outline:2px solid var(--nm-teal);outline-offset:2px}
+.number-monitor .nm-streak-button .nm-streak.nm-turn{padding:0;background:transparent;font-variant-numeric:tabular-nums}
+.nm-streak.nm-turn .fa,.nm-streak.nm-turn .nm-streak-text,.nm-turn-arrow{display:none}
+.nm-turn-mark{display:grid;min-width:29px;padding:2px 3px;border-radius:4px;line-height:1.1;white-space:nowrap;font-size:11px;outline:1px solid var(--nm-line)}
+.nm-mode-detail .nm-turn-mark{display:inline-flex;gap:3px;padding:5px}
+.nm-mode-detail .nm-turn-arrow{display:inline}
+@media(max-width:520px){
+    .nm-alert-dialog{grid-template-columns:minmax(0,1fr)}
+    .nm-alert-panel .nm-alert-footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+    .nm-alert-footer .nm-button{justify-content:center;height:40px;font-size:12px}
+    .nm-alert-thresholds label{flex-direction:column;gap:4px}
+    .nm-turn-rule{font-size:12px;column-gap:6px}.nm-turn-rule input[type=number]{width:54px;height:38px}
+    .nm-turn-options{width:100%;justify-content:flex-end;gap:16px}.nm-turn-options label,.nm-turn-color{height:40px}
+}
 </style>
 
 <script>
 // SOUND_ALERT_HELPERS_START
-function numberMonitorSoundAlertMatches(files, monitorMisses, fileEnabled) {
+function numberMonitorTurnRules(saved) {
+    var rules = {};
+    [1, 2].forEach(function (target) {
+        var item = saved && saved[target] || {};
+        var valid = [item.before, item.after].every(function (value) {
+            return Number.isInteger(value) && value >= 1 && value <= 10000;
+        });
+        rules[target] = {
+            enabled:valid && item.enabled === true,
+            before:valid ? item.before : 3,
+            after:valid ? item.after : 1,
+            color:typeof item.color === 'string' && /^#[0-9a-f]{6}$/i.test(item.color) ? item.color : (target === 1 ? '#155bc2' : '#f5b52b'),
+            sound:item.sound === true
+        };
+    });
+    return rules;
+}
+
+function numberMonitorTurnMatch(scheme, rules, qihao) {
+    var target = Number(scheme.current_status);
+    var rule = rules && rules[target];
+    if (!rule || !rule.enabled || !qihao || String(scheme.last_qihao || '') !== String(qihao)
+        || !(Number(scheme.previous_streak_count) >= rule.before) || Number(scheme.streak_count) !== rule.after) return null;
+    return rule;
+}
+
+function numberMonitorTurnInk(color) {
+    var channels = color.slice(1).match(/../g).map(function (part) {
+        var c = parseInt(part, 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722 > 0.179 ? '#000' : '#fff';
+}
+
+function numberMonitorSoundAlertMatches(files, monitorMisses, fileEnabled, rules, qihao, legacy) {
     var matches = [];
     (files || []).forEach(function (file) {
         var fileId = String(file.id);
@@ -940,11 +1015,13 @@ function numberMonitorSoundAlertMatches(files, monitorMisses, fileEnabled) {
         var monitorCount = 0;
         var betCount = 0;
         (file.schemes || []).forEach(function (scheme) {
-            if (Number(scheme.current_status) !== 2) return;
+            var turn = numberMonitorTurnMatch(scheme, rules, qihao);
             var threshold = Number(scheme.bet_mode) === 1
                 ? Number(scheme.bet_sound_misses || scheme.bet_trigger_misses || monitorMisses)
                 : Number(monitorMisses);
-            if (Number(scheme.streak_count || 0) < threshold) return;
+            // 命中转换时以该规则的响铃选择为准，避免静音标色被原遗漏规则覆盖。
+            if (turn ? !turn.sound : (legacy === false || Number(scheme.current_status) !== 2
+                || !(Number(scheme.streak_count || 0) >= threshold))) return;
             if (Number(scheme.bet_mode) === 1) betCount++;
             else monitorCount++;
         });
@@ -1058,11 +1135,13 @@ function numberMonitorRetryDelay(failureCount) {
     var colorMode = 'green-red';
     try { colorMode = localStorage.getItem('number-monitor-color-mode') === 'red-black' ? 'red-black' : 'green-red'; } catch (error) {}
     var alertStorageKey = 'number-monitor-sound-alert:' + ownUid + ':' + lotteryType;
-    var alertSettings = {enabled:false, monitorMisses:3, minCount:1, fileEnabled:{}, lastAlertedQihao:''};
+    var alertSettings = {enabled:false, monitorMisses:3, minCount:1, fileEnabled:{}, lastAlertedQihao:'', turns:numberMonitorTurnRules(), legacy:true};
     try {
         var savedAlertSettings = JSON.parse(localStorage.getItem(alertStorageKey) || 'null');
         if (savedAlertSettings && typeof savedAlertSettings === 'object') {
             alertSettings.enabled = savedAlertSettings.enabled === true;
+            alertSettings.turns = numberMonitorTurnRules(savedAlertSettings.turns);
+            alertSettings.legacy = savedAlertSettings.legacy !== false;
             alertSettings.monitorMisses = Math.max(1, Math.min(10000,
                 parseInt(savedAlertSettings.monitorMisses || savedAlertSettings.misses, 10) || 3));
             alertSettings.minCount = Math.max(1, Math.min(10000, parseInt(savedAlertSettings.minCount, 10) || 1));
@@ -1140,13 +1219,15 @@ function numberMonitorRetryDelay(failureCount) {
         var toggle = document.getElementById('nm-alert-settings');
         var status = document.getElementById('nm-alert-status');
         if (!toggle || !status) return;
-        toggle.setAttribute('aria-pressed', alertSettings.enabled ? 'true' : 'false');
-        toggle.title = alertSettings.enabled ? '声音提醒已开启，点击调整设置' : '声音提醒已关闭，点击设置';
-        status.classList.toggle('active', alertSettings.enabled);
+        var turnsOn = state.supports_previous_streak && (alertSettings.turns[1].enabled || alertSettings.turns[2].enabled);
+        var active = alertSettings.enabled || turnsOn;
+        toggle.setAttribute('aria-pressed', active ? 'true' : 'false');
+        toggle.title = '设置颜色和声音提醒';
+        status.classList.toggle('active', !!active);
         if (!status.dataset.notice) {
-            status.textContent = alertSettings.enabled
-                ? '已开 · 监控错' + alertSettings.monitorMisses + '期 · 投注按方案 · 至少' + alertSettings.minCount + '套'
-                : '声音提醒关闭';
+            status.textContent = (turnsOn ? '转换标色 · ' : '') + (alertSettings.enabled
+                ? (alertSettings.legacy ? '监控错' + alertSettings.monitorMisses + '期 · 投注按方案' : '仅转换响铃') + ' · 至少' + alertSettings.minCount + '套'
+                : '声音关闭');
         }
         var fileList = document.getElementById('nm-alert-file-list');
         if (!fileList) return;
@@ -1160,7 +1241,9 @@ function numberMonitorRetryDelay(failureCount) {
     }
 
     function countAlertMatches() {
-        return numberMonitorSoundAlertMatches(state.files || [], alertSettings.monitorMisses, alertSettings.fileEnabled);
+        var latest = state.draws && state.draws[0];
+        return numberMonitorSoundAlertMatches(state.files || [], alertSettings.monitorMisses, alertSettings.fileEnabled,
+            state.supports_previous_streak && alertSettings.turns, latest && latest.qihao, alertSettings.legacy);
     }
 
     function playAlertTone(testTone) {
@@ -1209,7 +1292,7 @@ function numberMonitorRetryDelay(failureCount) {
         if (status) {
             status.dataset.notice = '1';
             status.textContent = '提醒：监控' + match.monitor_count + ' · 投注' + match.bet_count + ' · ' + fileSummary;
-            status.title = '第' + qihao + '期开奖达到遗漏提醒条件：' + fileSummary;
+            status.title = '第' + qihao + '期开奖达到提醒条件：' + fileSummary;
         }
         var notificationSent = showAlertNotification(match, qihao);
         playAlertTone(false).then(function () {
@@ -1240,7 +1323,7 @@ function numberMonitorRetryDelay(failureCount) {
         }).join('、');
         var notification;
         try {
-            notification = new Notification('号码监控遗漏提醒', {
+            notification = new Notification('号码监控提醒', {
                 body:'第' + qihao + '期 · ' + fileSummary,
                 tag:'number-monitor-' + lotteryType + '-' + qihao,
                 renotify:false,
@@ -1287,14 +1370,25 @@ function numberMonitorRetryDelay(failureCount) {
         var dialog = document.getElementById('nm-alert-dialog');
         if (!dialog || !canEdit) return;
         alertDialogPreviousFocus = document.activeElement;
+        document.getElementById('nm-turn-settings').hidden = !state.supports_previous_streak;
+        document.getElementById('nm-alert-legacy').checked = alertSettings.legacy;
+        dialog.querySelectorAll('.nm-turn-rule').forEach(function (row) {
+            var rule = alertSettings.turns[row.dataset.target];
+            row.querySelector('.nm-turn-on').checked = rule.enabled;
+            row.querySelector('.nm-turn-before').value = rule.before;
+            row.querySelector('.nm-turn-after').value = rule.after;
+            row.querySelector('.nm-turn-color').value = rule.color;
+            row.querySelector('.nm-turn-sound').checked = rule.sound;
+        });
         document.getElementById('nm-alert-enabled').checked = alertSettings.enabled;
         document.getElementById('nm-alert-monitor-misses').value = alertSettings.monitorMisses;
         document.getElementById('nm-alert-min-count').value = alertSettings.minCount;
-        document.getElementById('nm-alert-feedback').textContent = alertSettings.enabled
+        setAlertFeedback('nm-alert-feedback', alertSettings.enabled
             ? '仅监控遗漏期数保存在此浏览器；遗漏投注的声音期数保存在每套方案。'
-            : '声音提醒当前关闭。试听成功后会在此浏览器开启提醒。';
+            : '当前声音关闭。可点击试听并启用声音。', '');
         renderAlertSettings();
         dialog.hidden = false;
+        dialog.querySelector('.nm-alert-content').scrollTop = 0;
         document.body.classList.add('nm-dialog-open');
         dialog.querySelector('.nm-alert-panel').focus();
     }
@@ -1317,7 +1411,31 @@ function numberMonitorRetryDelay(failureCount) {
             feedbackNode.className = 'nm-alert-feedback error';
             return;
         }
-        var previousMisses = alertSettings.monitorMisses;
+        if (state.supports_previous_streak) {
+            var rows = document.querySelectorAll('#nm-turn-settings .nm-turn-rule');
+            var turns = {};
+            for (var i = 0; i < rows.length; i++) {
+                var row = rows[i];
+                var enabled = row.querySelector('.nm-turn-on').checked;
+                var before = row.querySelector('.nm-turn-before');
+                var after = row.querySelector('.nm-turn-after');
+                var invalid = [before, after].find(function (input) { return !input.value || !input.validity.valid; });
+                if (enabled && invalid) {
+                    setAlertFeedback('nm-alert-feedback', '连续期数请填写 1 到 10,000 的整数', 'error');
+                    invalid.focus();
+                    return;
+                }
+                turns[row.dataset.target] = {enabled:enabled, before:Number(before.value), after:Number(after.value),
+                    color:row.querySelector('.nm-turn-color').value, sound:row.querySelector('.nm-turn-sound').checked};
+            }
+            var legacy = document.getElementById('nm-alert-legacy').checked;
+            if (!legacy && !turns[1].enabled && !turns[2].enabled) {
+                setAlertFeedback('nm-alert-feedback', '请勾选一种转换提醒，或保留原有遗漏响铃。关闭全部声音请使用总开关。', 'error');
+                return;
+            }
+            alertSettings.turns = numberMonitorTurnRules(turns);
+            alertSettings.legacy = legacy;
+        }
         alertSettings.enabled = document.getElementById('nm-alert-enabled').checked;
         alertSettings.monitorMisses = misses;
         alertSettings.minCount = minCount;
@@ -1325,16 +1443,16 @@ function numberMonitorRetryDelay(failureCount) {
         document.querySelectorAll('#nm-alert-file-list input[data-alert-file-id]').forEach(function (input) {
             alertSettings.fileEnabled[String(input.dataset.alertFileId)] = input.checked;
         });
-        if (misses !== previousMisses) alertSettings.lastAlertedQihao = '';
         persistAlertSettings();
         var status = document.getElementById('nm-alert-status');
         if (status) delete status.dataset.notice;
         syncMonitorSoundFields();
-        renderAlertSettings();
-        feedbackNode.className = 'nm-alert-feedback success';
-        feedbackNode.textContent = alertSettings.enabled
-            ? '已保存。仅监控按本页期数提示；遗漏投注按每套方案中的提醒期数提示。'
-            : '声音提醒已关闭。';
+        renderBoard();
+        var turnSound = [1, 2].some(function (target) {
+            return alertSettings.turns[target].enabled && alertSettings.turns[target].sound;
+        });
+        setAlertFeedback('nm-alert-feedback', !alertSettings.enabled && turnSound
+            ? '已保存。声音总开关已关，目前只标色。' : '提醒设置已保存。', 'success');
         if (alertSettings.enabled) evaluateSoundAlert();
     }
 
@@ -2283,6 +2401,15 @@ function numberMonitorRetryDelay(failureCount) {
                     var streak = status === 'hit' || status === 'miss' ? '+' + Number(scheme.streak_count || 0) : '';
                     var number = Number(scheme.line_no || schemeIndex + 1);
                     var statusText = status === 'hit' ? '中' : status === 'miss' ? '错' : paused ? '暂停' : '待开';
+                    var turn = canEdit && !paused && isProcessed && state.supports_previous_streak
+                        && numberMonitorTurnMatch(scheme, alertSettings.turns, latestIssue);
+                    if (turn) {
+                        var previousText = status === 'hit' ? '错' : '中';
+                        label = '连' + previousText + Number(scheme.previous_streak_count) + '期，再' + statusText + turn.after + '期';
+                        streak = '<span class="nm-turn-mark" style="background-color:' + turn.color + ';color:' + numberMonitorTurnInk(turn.color) + '">' +
+                            '<span>' + previousText + Number(scheme.previous_streak_count) + '</span><span class="nm-turn-arrow">→</span><span>' + statusText + turn.after + '</span></span>';
+                        status += ' nm-turn';
+                    }
                     var sample = String(scheme.sample || '');
                     var betModeBadge = Number(scheme.bet_mode) === 1
                         ? '<span class="nm-bet-mode-mini ' + (Number(scheme.bet_is_test) === 1 ? 'sim' : 'real') + '" title="' + (Number(scheme.bet_is_test) === 1 ? '模拟投注，不提交盘口' : '真实下注，自动提交盘口') + '">' + (Number(scheme.bet_is_test) === 1 ? '模' : '真') + '</span>'

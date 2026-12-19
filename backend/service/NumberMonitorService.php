@@ -674,9 +674,13 @@ class NumberMonitorService
                     $cursor->updated_at = time();
                     $cursor->save(false);
                 }
-                NumberMonitorScheme::updateAll(['started_draw_id' => $latestDrawId, 'last_draw_id' => $latestDrawId,
+                $reset = ['started_draw_id' => $latestDrawId, 'last_draw_id' => $latestDrawId,
                     'last_qihao' => null, 'current_status' => NumberMonitorScheme::STATUS_NONE,
-                    'streak_count' => 0, 'updated_at' => time()], ['file_id' => $file->id]);
+                    'streak_count' => 0, 'updated_at' => time()];
+                if (self::supportsPreviousStreak()) {
+                    $reset['previous_streak_count'] = 0;
+                }
+                NumberMonitorScheme::updateAll($reset, ['file_id' => $file->id]);
             }
             if ($statusChanged) {
                 $schemeIds = NumberMonitorScheme::find()->select('id')->where([
@@ -810,15 +814,24 @@ class NumberMonitorService
         }
     }
 
+    private static function supportsPreviousStreak(): bool
+    {
+        return isset(NumberMonitorScheme::getTableSchema()->columns['previous_streak_count']);
+    }
+
     public static function dashboardData(int $uid, int $lotteryType): array
     {
         $files = NumberMonitorFile::find()->select(['id', 'name', 'status', 'scheme_count', 'lottery_type'])
             ->where(['uid' => $uid, 'lottery_type' => $lotteryType])
             ->orderBy(['id' => SORT_ASC])->asArray()->all();
         $fileIds = array_column($files, 'id');
-        $schemes = $fileIds ? NumberMonitorScheme::find()
-            ->select(['id', 'file_id', 'bet_mode', 'bet_config', 'bet_state', 'bet_step', 'bet_pause_reason', 'bet_plan_id', 'bet_target_qihao', 'line_no', 'title', 'fixed_count', 'pattern_count', 'sample',
-                'last_qihao', 'current_status', 'streak_count', 'updated_at'])
+        $supportsPreviousStreak = self::supportsPreviousStreak();
+        $columns = ['id', 'file_id', 'bet_mode', 'bet_config', 'bet_state', 'bet_step', 'bet_pause_reason', 'bet_plan_id', 'bet_target_qihao', 'line_no', 'title', 'fixed_count', 'pattern_count', 'sample',
+            'last_qihao', 'current_status', 'streak_count', 'updated_at'];
+        if ($supportsPreviousStreak) {
+            $columns[] = 'previous_streak_count';
+        }
+        $schemes = $fileIds ? NumberMonitorScheme::find()->select($columns)
             ->where(['file_id' => $fileIds])
             ->orderBy(['file_id' => SORT_ASC, 'line_no' => SORT_ASC])->asArray()->all() : [];
         $betPlanIds = array_values(array_filter(array_unique(array_map(static function ($scheme) {
@@ -863,6 +876,7 @@ class NumberMonitorService
             : null;
         return [
             'files' => $files,
+            'supports_previous_streak' => $supportsPreviousStreak,
             'draws' => $draws,
             'processed_draw_id' => (int)($cursor['last_draw_id'] ?? 0),
             'latest_draw_id' => (int)($draws[0]['id'] ?? 0),
@@ -2424,7 +2438,9 @@ class NumberMonitorService
                 (int)$scheme['streak_count'],
                 isset($hitLookup[$id])
             );
-            $updates[] = [$id, $status, $streak, (int)$draw->id, (string)$draw->qihao, time()];
+            $previous = (int)$scheme['current_status'] === $status
+                ? (int)($scheme['previous_streak_count'] ?? 0) : (int)$scheme['streak_count'];
+            $updates[] = [$id, $status, $streak, (int)$draw->id, (string)$draw->qihao, time(), $previous];
         }
         $finishAccountMetric();
 
@@ -2435,13 +2451,17 @@ class NumberMonitorService
             $drawIdCase = self::caseExpression($chunk, 0, 3);
             $qihaoCase = self::caseExpression($chunk, 0, 4, true);
             $updatedCase = self::caseExpression($chunk, 0, 5);
-            NumberMonitorScheme::updateAll([
+            $attributes = [
                 'current_status' => new Expression($statusCase),
                 'streak_count' => new Expression($streakCase),
                 'last_draw_id' => new Expression($drawIdCase),
                 'last_qihao' => new Expression($qihaoCase),
                 'updated_at' => new Expression($updatedCase),
-            ], ['id' => $ids]);
+            ];
+            if (self::supportsPreviousStreak()) {
+                $attributes['previous_streak_count'] = new Expression(self::caseExpression($chunk, 0, 6));
+            }
+            NumberMonitorScheme::updateAll($attributes, ['id' => $ids]);
         }
         $totalProcessingMs = max(0, (int)round((microtime(true) - $drawStartedAt) * 1000));
         try {
