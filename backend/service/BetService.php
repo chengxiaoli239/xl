@@ -1207,6 +1207,11 @@ abstract class BetService extends BaseBetService {
         }
         # 动态过滤2
         $filterDynamicTypes2 = $codes_hz_data['filter_dynamic_types2'] ?? [];
+        $threeIndefiniteTrigger = is_array($filterDynamicTypes2)
+            && in_array(DynamicFilterService::THREE_INDEFINITE_SINGLE_TRIGGER, array_map('intval', array_column($filterDynamicTypes2, 'type')), true);
+        if ($threeIndefiniteTrigger) {
+            $filterDynamicTypes2 = array_filter($filterDynamicTypes2, static fn($filter) => (int)($filter['type'] ?? 0) !== DynamicFilterService::THREE_INDEFINITE_SINGLE_TRIGGER);
+        }
         $excludePreviousPairs = false;
         if(is_array($filterDynamicTypes2) && !empty($filterDynamicTypes2)){
             // 对数直接过滤最终候选，单选时无需加载整个号码库，反买也不会重新加入排除项。
@@ -1217,9 +1222,7 @@ abstract class BetService extends BaseBetService {
                 });
             }
             if ($filterDynamicTypes2) {
-                $filter_dynamic_codes2 = $excludePreviousPairs
-                    ? DynamicFilterService::getFilterDynamic2($plan, $filterDynamicTypes2)
-                    : DynamicFilterService::getFilterDynamic2($plan);
+                $filter_dynamic_codes2 = DynamicFilterService::getFilterDynamic2($plan, $filterDynamicTypes2);
                 if($excludePreviousPairs || !empty($filter_dynamic_codes2) || DynamicFilterService::hasStrictEmptyResultFilter($filterDynamicTypes2)){
                     $codesArr = array_intersect($codesArr, $filter_dynamic_codes2);
                 }
@@ -1252,6 +1255,12 @@ abstract class BetService extends BaseBetService {
             $codesArr = array_diff($codesArr, $filter_codes); # 返回$codes在$filter_codes中没有的号码
         }
 
+        if ($threeIndefiniteTrigger) {
+            if (empty($plan)) {
+                return '';
+            }
+            $codesArr = \backend\service\plans\ThreeIndefiniteTriggerRuntime::filter($plan, $codesArr);
+        }
         $codes = implode('@', $codesArr);
 
         return $codes;
@@ -1446,6 +1455,10 @@ abstract class BetService extends BaseBetService {
     public static function getBetSnId(object $UserSysPlans, $plan_type, &$is_test, $isAuto){
         $sn = BetService::$test_true_sn;
         $snid = BetService::$test_true_snid;
+        if (\backend\service\plans\ThreeIndefiniteTriggerRuntime::enabled($UserSysPlans)) {
+            // 资格由独立单期触发规则决定，不沿用旧遗漏计划的模拟等待/追投语义。
+            return [$sn, $snid];
+        }
 
         #$UserSysPlans = UserSysPlans::findOne($planId);
         $planId = $UserSysPlans->id;
@@ -1502,6 +1515,9 @@ abstract class BetService extends BaseBetService {
     public static function tzByPlanId($planId, $isAuto = 1){
        if(!$plan = UserSysPlans::findOne($planId)){
             return ['status'=>300, 'msg'=>'找不到对应记录'];
+       }
+       if (\backend\service\plans\ThreeIndefiniteTriggerRuntime::enabled($plan)) {
+           return ['status' => 300, 'msg' => '三不定合单期入选仅随开奖自动触发，不支持立即下注，请等待符合条件的下一期'];
        }
        $m = \Yii::$app->cache;
        $tz_sites = explode(',', trim($plan->tz_sites));
@@ -1579,6 +1595,9 @@ abstract class BetService extends BaseBetService {
      * @return bool 0不中奖1中奖 -1最初添加计划未投注，可当作未中奖，等同于0
      */
     public static function getIsBetTrue(object $plan){
+        if (\backend\service\plans\ThreeIndefiniteTriggerRuntime::enabled($plan)) {
+            return self::hasValidBetCodes(self::getCodesByPlan($plan)) ? 1 : 0;
+        }
 
         #$plan = UserSysPlans::findOne($plan_id);
         $flag = SscDataService::isZjBefore($plan->id); # 上期是否中奖，第一次下注认为是上期不中 中则投
@@ -1707,6 +1726,9 @@ abstract class BetService extends BaseBetService {
 
         $UserSysPlans = UserSysPlans::findOne(['account' => $account, 'id' => $id]);
         $UserSysPlans->buy_type = (int)$status;
+        if (\backend\service\plans\ThreeIndefiniteTriggerRuntime::enabled($UserSysPlans)) {
+            \backend\service\plans\ThreeIndefiniteTriggerService::validatePlan(\backend\service\plans\ThreeIndefiniteTriggerRuntime::attributes($UserSysPlans));
+        }
         UserSysPlansService::switchBuyType($id);
 
         $m->set($mkey, 1, 3);
@@ -2403,6 +2425,7 @@ abstract class BetService extends BaseBetService {
      */
     public static function insertRecord($planId, $qiHao, $isAuto=1, ?string $precomputedCodes = null)
     {
+        $triggerClaimed = null;
         try {
             $t1 = microtime(true);
 
@@ -2447,6 +2470,17 @@ abstract class BetService extends BaseBetService {
             $TzSystemsUsers = $TzSystemsUsersData[$plan->uid]??[];
             # 4、投注号码 codes
             $codes = $precomputedCodes ?? BetService::getCodesByPlan($plan);
+            if (\backend\service\plans\ThreeIndefiniteTriggerRuntime::enabled($plan)) {
+                $filtered = \backend\service\plans\ThreeIndefiniteTriggerRuntime::filter($plan, explode('@', $codes), (string)$qiHao);
+                if (!$filtered) {
+                    return ['status' => 200, 'skipped' => true, 'msg' => '三不定合本期未入选，等待下次触发'];
+                }
+                $codes = implode('@', $filtered);
+                if (!\backend\service\plans\ThreeIndefiniteTriggerRuntime::claim($plan, (string)$qiHao)) {
+                    return ['status' => 200, 'skipped' => true, 'msg' => '三不定合本期已经触发或计划已更新，不重复生成任务'];
+                }
+                $triggerClaimed = $plan;
+            }
             $t2 = microtime(true);
             $time_consume1 = ($t2-$t1).'s';
             //p(['codes'=>count(explode('@', $codes)), 'time_consume1'=>$time_consume1, 'hz_Arr'=>Json::decode($plan->hz_Arr)]);
@@ -2505,6 +2539,15 @@ abstract class BetService extends BaseBetService {
             $logArr = ['planId'=>$planId, 'activeQiHao'=>$qiHao, 'err_msg'=>$e->getMessage(), 'file'=>$e->getFile().'_'.$e->getLine(), 'time_consume'=>$time_consume];
             Tool_Common::log('/bet/'.__FUNCTION__, 'INFO', '插入计划任务-异常', $logArr);
             return $logArr;
+        } finally {
+            if ($triggerClaimed !== null) {
+                try {
+                    \backend\service\plans\ThreeIndefiniteTriggerRuntime::finishCreation($triggerClaimed, (string)$qiHao);
+                } catch (\Throwable $exception) {
+                    // 保留占位，不自动重发；不得中断后续计划。
+                    \Yii::error(['plan_id' => $planId, 'qihao' => $qiHao, 'error' => get_class($exception)], 'three-indefinite-trigger');
+                }
+            }
         }
 
         return '计划操作完成';

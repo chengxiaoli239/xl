@@ -676,6 +676,12 @@ class UserSysPlansController extends BaseController
             $newPlanType = $post['newPlanType'];
             $newSingles = $post['newSingles'];
 
+            foreach (UserSysPlans::find()->select(['id', 'hz_Arr'])->where(['id' => $ids])->each() as $selected) {
+                if (\backend\service\plans\ThreeIndefiniteTriggerRuntime::enabled($selected)) {
+                    return ['status' => 300, 'message' => '包含三不定合单期入选计划，请单独编辑该计划的类型和梯度'];
+                }
+            }
+
             foreach ($ids as $id) {
                 $model = UserSysPlans::findOne($id);
                 if ($model) {
@@ -912,7 +918,11 @@ class UserSysPlansController extends BaseController
      */
     public function actionSwitchBuyType($id,$status){
         \Yii::$app->response->format = \yii\web\Response::FORMAT_JSON;
-        BetService::updateSysPlansBuyType($id, $status, $this->_account);
+        try {
+            BetService::updateSysPlansBuyType($id, $status, $this->_account);
+        } catch (\InvalidArgumentException $exception) {
+            \Yii::$app->session->setFlash('error', $exception->getMessage());
+        }
 
         return $this->redirect(['index']);
     }
@@ -928,7 +938,11 @@ class UserSysPlansController extends BaseController
             return $this->redirect(['index', 'UserSysPlans[lottery_type]'=>$plan->lottery_type]);
         }
 
-        $rst = HN0898Service::updateStatus($id, '\backend\models\UserSysPlans', 'is_test', $newIsTest);
+        try {
+            $rst = HN0898Service::updateStatus($id, '\backend\models\UserSysPlans', 'is_test', $newIsTest);
+        } catch (\InvalidArgumentException | \RuntimeException $exception) {
+            $rst = ['status' => 300, 'msg' => $exception->getMessage()];
+        }
         if((int)($rst['status'] ?? 300) !== 200){
             \Yii::$app->session->setFlash('error', $rst['msg'] ?? '计划类型更新失败');
         }elseif($newIsTest === 0){
@@ -1045,6 +1059,19 @@ class UserSysPlansController extends BaseController
             return false;
         }
 
+        $oldHz = json_decode((string)$model->getOldAttribute('hz_Arr'), true) ?: [];
+        if (!$model->isNewRecord && (\backend\service\plans\ThreeIndefiniteTriggerRuntime::enabled($model)
+            || isset($oldHz[\backend\service\plans\ThreeIndefiniteTriggerService::STATE_KEY]))) {
+            if (!$model->validate()) {
+                return false;
+            }
+            try {
+                return \backend\service\plans\ThreeIndefiniteTriggerRuntime::saveMutation($model);
+            } catch (\InvalidArgumentException | \RuntimeException $exception) {
+                $model->addError('hz_Arr', $exception->getMessage());
+                return false;
+            }
+        }
         return $model->save();
     }
 

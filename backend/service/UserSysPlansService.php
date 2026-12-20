@@ -183,8 +183,16 @@ class UserSysPlansService extends BaseService {
         # 一、位置
         # 10、第1位
         $UserSysPlans = $post['UserSysPlans'];
+        if ((int)$tz_type === 25 && (int)$playway === 3) {
+            $tmpFilter['use_quick_select_import'] = (int)($UserSysPlans['use_quick_select_import'] ?? 0) === 1 ? 1 : 0;
+        }
         if(in_array((int)$tz_type, [19, 27, 34], true)){
-            $usePlatformTxt = (int)($UserSysPlans['use_platform_txt_import'] ?? 0) === 1;
+            $useQuickSelectImport = (int)($UserSysPlans['use_quick_select_import'] ?? 0) === 1
+                && (int)$tz_type === 34
+                && (int)$playway === 3;
+            $tmpFilter['use_quick_select_import'] = $useQuickSelectImport ? 1 : 0;
+            $usePlatformTxt = !$useQuickSelectImport
+                && (int)($UserSysPlans['use_platform_txt_import'] ?? 0) === 1;
             $tmpFilter['use_platform_txt_import'] = $usePlatformTxt ? 1 : 0;
             if($usePlatformTxt){
                 $expectedPlayway = [27=>1, 19=>2, 34=>3][(int)$tz_type];
@@ -211,6 +219,7 @@ class UserSysPlansService extends BaseService {
             }
         }
         unset($post['UserSysPlans']['use_platform_txt_import']);
+        unset($post['UserSysPlans']['use_quick_select_import']);
         if((int)$plan_type === 13){
             $importCodes = $UserSysPlans['import_codes_txts'] ?? [];
             if(trim((string)($importCodes['arise_A_codes'] ?? '')) === ''){
@@ -509,6 +518,19 @@ class UserSysPlansService extends BaseService {
             foreach ($UserSysPlans['filter_dynamic_types2'] as $k=>$filter_dynamic_type2){
                 if($filter_dynamic_type2['type'] == 0){
                     unset($UserSysPlans['filter_dynamic_types2'][$k]);
+                } elseif ((int)$filter_dynamic_type2['type'] === DynamicFilterService::THREE_INDEFINITE_SINGLE_TRIGGER) {
+                    if (!in_array(DynamicFilterService::THREE_INDEFINITE_SINGLE_TRIGGER, array_column(DynamicFilterService::DYNAMIC_FILTER_TYPES, 'type'), true)) {
+                        throw_info('三不定合单期入选尚未开放，请稍后刷新');
+                    }
+                    try {
+                        \backend\service\plans\ThreeIndefiniteTriggerService::validatePlan(array_merge($UserSysPlans, [
+                            'playway' => $playway, 'tz_type' => $tz_type, 'plan_type' => $plan_type,
+                            'bet_op_to_wp' => $tmpFilter['bet_op_to_wp'] ?? UserSysPlans::BET_DIRECT_Z,
+                        ]));
+                        $UserSysPlans['filter_dynamic_types2'][$k]['params'] = \backend\service\plans\ThreeIndefiniteTriggerService::normalizeParams((array)($filter_dynamic_type2['params'] ?? []));
+                    } catch (\InvalidArgumentException $exception) {
+                        throw_info($exception->getMessage());
+                    }
                 } elseif ((int)$filter_dynamic_type2['type'] === DynamicFilterService::MATCH_HISTORICAL_POSITIONS) {
                     if ((int)$playway !== 3) {
                         throw_info('剔除前x位y期一致的直码仅支持四定');
@@ -986,6 +1008,27 @@ class UserSysPlansService extends BaseService {
             }
             $post['UserSysPlans']['tz_sort'] = $tz_sort;
             $post['UserSysPlans']['created_at'] = time();
+        }
+
+        // 新选项的状态由服务端生成，不能接受表单传入的运行状态。
+        $triggerConfig = \backend\service\plans\ThreeIndefiniteTriggerService::config($tmpFilter);
+        $oldPlan = $id ? UserSysPlans::findOne(['id' => $id, 'uid' => $user_id]) : null;
+        $oldHz = $oldPlan ? (json_decode((string)$oldPlan->hz_Arr, true) ?: []) : [];
+        if ($oldPlan && \backend\service\plans\ThreeIndefiniteTriggerRuntime::hasPendingReal($oldPlan)
+            && ($triggerConfig === null
+                || ($oldHz[\backend\service\plans\ThreeIndefiniteTriggerService::STATE_KEY]['signature'] ?? '')
+                    !== \backend\service\plans\ThreeIndefiniteTriggerService::signature($tmpFilter, $post['UserSysPlans']))) {
+            throw_info('仍有未核实的三不定合真实记录，请先核实回执并完成结算，再修改入选条件或模式');
+        }
+        if ($triggerConfig !== null) {
+            $tmpFilter[\backend\service\plans\ThreeIndefiniteTriggerService::STATE_KEY] = \backend\service\plans\ThreeIndefiniteTriggerService::savedState($tmpFilter, $post['UserSysPlans'], $oldHz);
+            if ((int)$plan_type === 9) {
+                $singles = \backend\service\plans\ThreeIndefiniteTriggerService::singles((string)$post['UserSysPlans']['singles'], $post['UserSysPlans']['single']);
+                $index = (int)$tmpFilter[\backend\service\plans\ThreeIndefiniteTriggerService::STATE_KEY]['next_index'];
+                $post['UserSysPlans']['single'] = $singles[$index] ?? $singles[0];
+                $tmpFilter['singles_key'] = isset($singles[$index]) ? $index : 0;
+            }
+            $post['UserSysPlans']['hz_Arr'] = json_encode($tmpFilter, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         }
 
         return $post;

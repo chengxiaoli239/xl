@@ -590,7 +590,9 @@ class HN0898Service extends BaseTZService {
                 $M->$field = $M->$field ? 0 : 1;
             }
 
-            $rst = $M->save(false);
+            $rst = $M instanceof UserSysPlans
+                ? \backend\service\plans\ThreeIndefiniteTriggerRuntime::saveMutation($M)
+                : $M->save(false);
             if(!$rst){
                 return ['status'=>300, 'msg'=>current($M->getErrors())];
             }
@@ -621,12 +623,30 @@ class HN0898Service extends BaseTZService {
             }
             $transaction = \Yii::$app->db->beginTransaction();
             $table = $model::tablename();
-            $sql = 'UPDATE '.$table.' SET '.$field.'='. $val .' WHERE id IN('.implode(',', $ids).')';
+            $updateIds = $ids;
+            if (is_a($model, UserSysPlans::class, true)) {
+                if (!in_array($field, ['is_test', 'buy_type'], true) || !in_array((string)$val, ['0', '1'], true)) {
+                    throw new \InvalidArgumentException('不支持的计划批量操作');
+                }
+                $plansQuery = UserSysPlans::find()->where(['id' => $ids]);
+                if ($userType != AdminModel::USER_TYPE_SUPER_ADMIN) {
+                    $plansQuery->andWhere(['uid' => $admin_id]);
+                }
+                foreach ($plansQuery->all() as $plan) {
+                    if (!\backend\service\plans\ThreeIndefiniteTriggerRuntime::enabled($plan)) {
+                        continue;
+                    }
+                    $plan->$field = (int)$val;
+                    \backend\service\plans\ThreeIndefiniteTriggerRuntime::saveMutation($plan);
+                    $updateIds = array_values(array_diff($updateIds, [$plan->id]));
+                }
+            }
+            $sql = 'UPDATE '.$table.' SET '.$field.'='. $val .' WHERE id IN('.implode(',', $updateIds).')';
             if($userType != AdminModel::USER_TYPE_SUPER_ADMIN){
                 $sql.= ' AND '.$user_id_field.'='.$admin_id;
             }
 
-            $result = \Yii::$app->db->createCommand($sql)->execute();
+            $result = $updateIds ? \Yii::$app->db->createCommand($sql)->execute() : 1;
             if(!$result){
                 throw_info('批量更新失败');
             }
@@ -712,7 +732,7 @@ class HN0898Service extends BaseTZService {
             if(in_array($UserSysPlans->plan_type, [4, 5])){ # 切换
                 $code_hz['status_val'] = 1;# 切换开关号码回第一组
             }
-            if($code_hz['bet_while_miss']>0){ # 遗漏投，遗漏倍投
+            if(($code_hz['bet_while_miss'] ?? 0)>0){ # 遗漏投，遗漏倍投
                 $code_hz['current_miss'] = 0;
             }
             if(in_array($plan_type, [
@@ -754,7 +774,11 @@ class HN0898Service extends BaseTZService {
 
         $m->set($mkey, 1, 10);
 
-        $rst = $UserSysPlans->save(false);
+        try {
+            $rst = \backend\service\plans\ThreeIndefiniteTriggerRuntime::saveMutation($UserSysPlans, true);
+        } catch (\InvalidArgumentException | \RuntimeException $exception) {
+            return ['status' => 300, 'msg' => $exception->getMessage(), 'lottery_type' => $UserSysPlans->lottery_type];
+        }
         if($status == 1){
             UserSysPlansService::enableAutoLoginForRealPlan($UserSysPlans);
             list($currentKjQiHao, $qiHao) = QihaoService::getKjQiHao($UserSysPlans->lottery_type); # 期号数据

@@ -276,6 +276,11 @@ $columns = array_merge(
                 }else{
                     $status = Html::a("<font color='red'>已关闭</font>", $statusUrl, ['title' => '点击开启']);
                 }
+                $triggerHz = json_decode((string)$model->hz_Arr, true) ?: [];
+                $waitingReason = $triggerHz['three_indefinite_trigger']['waiting_reason'] ?? '';
+                if ($waitingReason !== '') {
+                    $status .= Html::tag('div', Html::encode($waitingReason), ['class' => 'text-warning']);
+                }
                 return $planSummary([
                     ['方向', $buyType],
                     ['状态<br>', $status.'<i class="icon-refresh"></i>'],
@@ -303,7 +308,9 @@ $columns = array_merge(
             'format'=>'raw',
             'value' => function($model) use ($isSuperAdmin) {
                 $url = "/forum/user-sys-plans/tz-now?id=".$model->id; # 立即下注
-                $links = [Html::a('立即下注', $url, ['title' => '立即下注'.$model->id,'alt'=>$model->id])];
+                $links = \backend\service\plans\ThreeIndefiniteTriggerRuntime::enabled($model)
+                    ? [Html::tag('span', '随开奖单期触发', ['class' => 'text-muted', 'title' => '仅在符合条件的下一期自动生成一次任务'])]
+                    : [Html::a('立即下注', $url, ['title' => '立即下注'.$model->id,'alt'=>$model->id])];
                 if(in_array($model->plan_type,[1, 3]) OR ($model->take_profits>0 OR $model->stop_loss)){
                     $url1 = "/forum/user-sys-plans/re-calculate-profits?id=".$model->id; # 重新计算盈利
                     $links[] = Html::a('重算盈利', $url1, ['title' => '重算盈利'.$model->id,'alt'=>$model->id]);

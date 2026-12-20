@@ -44,6 +44,7 @@ assertSameValue(null, $copy['id'] ?? null, '复制计划不能保留源计划ID'
 assertSameValue(66, $copy['uid'], '复制计划应替换目标UID');
 assertSameValue('aa66', $copy['account'], '复制计划应替换目标账号');
 assertSameValue(0, $copy['status'], '复制计划默认关闭');
+assertSameValue(1, $copy['is_test'], '复制计划默认测试');
 assertSameValue(0, $copy['is_parent'], '复制计划不能继承父计划关系');
 assertSameValue('', $copy['children_plan_id'], '复制计划不能继承子计划关系');
 assertSameValue('7,8', $copy['tz_sites'], '复制计划应使用目标账号可用站点');
@@ -84,8 +85,19 @@ assertSameValue('0', $import['plan_id_sort_key'], '导入号码顺序应保留')
 assertSameValue('1,2,3@4,5,6', $import['codes'], '导入号码内容应保留');
 assertSameValue(1, $import['status'], '导入号码状态应保留');
 
-assertSameValue('2,3', PlanCopyService::resolveTargetSites('1,2,3', [2, 3], [2, 4]), '应优先使用源站点与目标可用站点交集');
-assertSameValue('2,4', PlanCopyService::resolveTargetSites('1,3', [], [2, 4]), '无启用站点时应使用授权站点');
-assertSameValue('', PlanCopyService::resolveTargetSites('1,3', [], [2, 4], true), '真实计划没有启用盘口时应拒绝复制');
+$sites = [
+    ['id' => 1, 'system_type_id' => 10],
+    ['id' => 2, 'system_type_id' => 10],
+    ['id' => 3, 'system_type_id' => 20],
+    ['id' => 4, 'system_type_id' => 10],
+];
+assertSameValue('2,3', PlanCopyService::resolveTargetSites([1, 3], [2, 3], [2, 4], $sites), '逐个保留目标同站点或同类型站点');
+assertSameValue('2', PlanCopyService::resolveTargetSites([1], [2, 3], [], $sites), '允许绑定目标唯一的同类型站点');
+assertSameValue('2', PlanCopyService::resolveTargetSites([1], [3], [2], $sites), '允许使用目标授权的同类型站点');
+assertSameValue('', PlanCopyService::resolveTargetSites([1], [3], [3], $sites), '不允许换成不同类型');
+assertSameValue('', PlanCopyService::resolveTargetSites([1], [2, 4], [], $sites), '有多个匹配类型时不自动选站');
+assertSameValue('', PlanCopyService::resolveTargetSites([1, 3], [2, 4], [], $sites), '多个源盘口必须逐个唯一映射');
+assertSameValue('', PlanCopyService::resolveTargetSites([], [2], [], $sites), '空源盘口不自动猜测');
+assertSameValue('', PlanCopyService::resolveTargetSites([1], [3], [2], []), '盘口资料缺失时不自动选站');
 
 echo "plan_copy_regression: OK\n";

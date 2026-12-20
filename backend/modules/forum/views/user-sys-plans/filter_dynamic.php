@@ -116,6 +116,9 @@ $dynamics = array_column(DynamicFilterService::DYNAMIC_FILTER_TYPES, null, 'type
                         <?php if (empty($definition['params'])): ?>
                             <input type="hidden" name="UserSysPlans[filter_dynamic_types2][<?= $key ?>][params][__empty]" value="">
                         <?php endif; ?>
+                        <?php if ((int)$definition['type'] === DynamicFilterService::THREE_INDEFINITE_SINGLE_TRIGGER): ?>
+                            <small style="width:100%;color:#555">x 为排名（0 表示任意排名），y 为遗漏期数。以此处 y 为准，仅随开奖自动触发，下一期只投一次，不支持“立即下注”。具体规则请点“查看”。</small>
+                        <?php endif; ?>
                         <button type="button" class="btn btn-info btn-xs show-modal-btn"
                                 aria-haspopup="dialog" aria-controls="dynamicModal"
                                 data-label="<?= Html::encode($definition['label']) ?>"

@@ -2346,6 +2346,9 @@ class SscDataService extends BaseService {
                         continue;
                     }
                     \Yii::$app->redis->expire($Rkey, 120);
+                    if (\backend\service\plans\ThreeIndefiniteTriggerRuntime::settlePlan($UserSysPlan, (string)$current_kj_qihao)) {
+                        continue;
+                    }
                     $recordData = [];
                     $flag = SscDataService::isZjBefore($UserSysPlan->id, $recordData, $current_kj_qihao);
                     if($flag === -1){
@@ -2961,7 +2964,7 @@ class SscDataService extends BaseService {
         $rst['data']['profits'] = self::handleOnePlanProfits($UserSysPlan, $is_simulate_bet);
 
         # 2、翻倍
-        $rst['data']['fan_bei'] = self::handleOnePlanFanBei($UserSysPlan, $is_simulate_bet);
+        $rst['data']['fan_bei'] = self::handleOnePlanFanBei($UserSysPlan, $is_simulate_bet, (string)$qihao);
 
         # 5、号码轮换
         $rst['data']['codes_change'] = self::handleOnePlanCodesChange($UserSysPlan, $is_simulate_bet);
@@ -3142,7 +3145,7 @@ class SscDataService extends BaseService {
      * @param object $UserSysPlan
      * @param int $is_simulate_bet
      */
-    private static function handleOnePlanFanBei(object $UserSysPlan, $is_simulate_bet=0){
+    private static function handleOnePlanFanBei(object $UserSysPlan, $is_simulate_bet=0, string $qihao=''){
         #$UserSysPlan = UserSysPlans::find()->where(['AND', ['=', 'id', $plan_id], ['=', 'is_batch_simulate', $is_simulate_bet]])->limit(1)->one();
         if($UserSysPlan->status != 1){
             return ['status'=>300, 'msg'=>'未激活计划不处理'];
@@ -3155,6 +3158,9 @@ class SscDataService extends BaseService {
         }
 
         try {
+            if (\backend\service\plans\ThreeIndefiniteTriggerRuntime::settlePlan($UserSysPlan, $qihao)) {
+                return ['status' => 200, 'msg' => '三不定合单期入选梯度已处理，等待下一次触发'];
+            }
             $flag = SscDataService::isZjBefore($UserSysPlan->id);
             $flags[$UserSysPlan->uid][$UserSysPlan->id] = $flag;
 

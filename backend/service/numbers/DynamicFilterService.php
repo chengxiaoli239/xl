@@ -13,6 +13,7 @@ class DynamicFilterService extends BaseService {
 
     const MATCH_HISTORICAL_POSITIONS = 51;
     const EXCLUDE_PREVIOUS_PAIRS = 52;
+    const THREE_INDEFINITE_SINGLE_TRIGGER = 53;
 
     # 动态过滤2
     const DYNAMIC_FILTER_TYPES = [
@@ -260,6 +261,9 @@ class DynamicFilterService extends BaseService {
                 case self::EXCLUDE_PREVIOUS_PAIRS:
                     $codesArr = DynamicType2Service::filterPreviousPairs($plan, $codesArr, $currentKjQiHao, $nextQiHao);
                     continue 2;
+                case self::THREE_INDEFINITE_SINGLE_TRIGGER:
+                    $codesArr = \backend\service\plans\ThreeIndefiniteTriggerRuntime::filter($plan, $codesArr, (string)$nextQiHao);
+                    continue 2;
             }
             if(empty($codes)){
                 $codes = $allCodes;
@@ -279,7 +283,7 @@ class DynamicFilterService extends BaseService {
     public static function hasStrictEmptyResultFilter(array $dynamicTypes): bool
     {
         $types = array_map('intval', array_column($dynamicTypes, 'type'));
-        return (bool)array_intersect([30, self::MATCH_HISTORICAL_POSITIONS, self::EXCLUDE_PREVIOUS_PAIRS], $types);
+        return (bool)array_intersect([30, self::MATCH_HISTORICAL_POSITIONS, self::EXCLUDE_PREVIOUS_PAIRS, self::THREE_INDEFINITE_SINGLE_TRIGGER], $types);
     }
 
     private static function getFilterDesc($type): array
