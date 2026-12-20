@@ -75,4 +75,14 @@ if (substr_count(MissHistoryFormatter::renderListCell(3, '3-1-2', false), '-3') 
     throw new RuntimeException('未声明含当前遗漏时不应去重');
 }
 
+$purple = MissHistoryFormatter::render(5, '4-5-6-0', '', false, 5);
+if (substr_count($purple, 'miss-history__purple') !== 3 || strpos($purple, '</strong>-4-<span') === false) {
+    throw new RuntimeException('三不定合当前及历史遗漏>=5应为紫色，4和0保持原样');
+}
+if (strpos(MissHistoryFormatter::render(6, '5'), 'miss-history__purple') !== false) {
+    throw new RuntimeException('未指定阈值的其他号码类型不能改变颜色');
+}
+if (MissHistoryFormatter::renderValue(5, '<script>', 5) !== '<span class="miss-history__purple">&lt;script&gt;</span>') {
+    throw new RuntimeException('紫色显示应保留HTML转义');
+}
 echo "miss_history_formatter_regression: OK\n";

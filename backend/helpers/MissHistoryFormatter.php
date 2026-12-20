@@ -21,7 +21,7 @@ class MissHistoryFormatter
         return Html::tag('span', $cell, ['title' => '完整遗漏记录：'.implode('-', $values)]);
     }
 
-    public static function render($currentMiss, $records = '', string $currentDisplay = '', bool $recordsIncludeCurrent = false): string
+    public static function render($currentMiss, $records = '', string $currentDisplay = '', bool $recordsIncludeCurrent = false, ?int $purpleFrom = null): string
     {
         $currentDisplay = $currentDisplay !== '' ? $currentDisplay : (string)$currentMiss;
         $history = self::splitRecords($records);
@@ -30,18 +30,26 @@ class MissHistoryFormatter
         }
 
         $items = [Html::tag('strong', Html::encode($currentDisplay), [
-            'class' => 'miss-history__latest',
+            'class' => 'miss-history__latest'.($purpleFrom !== null && (int)$currentMiss >= $purpleFrom ? ' miss-history__purple' : ''),
             'title' => '最新遗漏',
         ])];
 
         foreach ($history as $value) {
-            $items[] = '-'.Html::encode($value);
+            $items[] = '-'.self::renderValue($value, (string)$value, $purpleFrom);
         }
 
         return Html::tag('span', implode('', $items), [
             'class' => 'miss-history',
             'aria-label' => '遗漏记录，从左到右为最新到更早',
         ]);
+    }
+
+    public static function renderValue($value, string $display, ?int $purpleFrom = null): string
+    {
+        $encoded = Html::encode($display);
+        return $purpleFrom !== null && (int)$value >= $purpleFrom
+            ? Html::tag('span', $encoded, ['class' => 'miss-history__purple'])
+            : $encoded;
     }
 
     /**

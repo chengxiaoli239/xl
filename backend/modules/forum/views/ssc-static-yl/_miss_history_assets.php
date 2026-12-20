@@ -10,6 +10,11 @@ $this->registerCss(<<<CSS
     color: #d93025;
     font-weight: 700;
 }
+.miss-history__purple,
+.miss-history__latest.miss-history__purple {
+    color: #7e22ce;
+    font-weight: 700;
+}
 @media (max-width: 767px) {
     .miss-history { white-space: normal; word-break: break-all; }
 }

@@ -390,11 +390,59 @@ $columns = array_merge(
             ],
         ],
         */
-        ['class' => 'yii\grid\ActionColumn','headerOptions'=>['width'=>'5%'],'template'=>'{update}&nbsp;&nbsp;&nbsp;&nbsp;{delete}'],
+        [
+            'class' => 'yii\grid\ActionColumn',
+            'headerOptions' => ['width' => '5%'],
+            'template' => '{update} {delete}',
+            'buttons' => [
+                'delete' => static function ($url, $model) {
+                    return Html::button('<span class="glyphicon glyphicon-trash" aria-hidden="true"></span>', [
+                        'type' => 'button',
+                        'class' => 'btn btn-link plan-delete-button',
+                        'data-url' => $url,
+                        'data-plan-id' => $model->id,
+                        'title' => '删除计划',
+                        'aria-label' => '删除计划 '.$model->id,
+                    ]);
+                },
+            ],
+        ],
     ]
 );
 ?>
 <?php $this->registerCss(<<<'CSS'
+.user-sys-plans-index .operation-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 12px 20px;
+}
+.user-sys-plans-index .plan-action-groups {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+    flex: 1 1 540px;
+}
+.user-sys-plans-index .plan-action-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+.user-sys-plans-index .plan-action-group .btn,
+.user-sys-plans-index .plan-delete-button {
+    min-height: 36px;
+    min-width: 36px;
+    padding: 8px 10px;
+}
+.user-sys-plans-index .plan-action-group--danger {
+    border-left: 1px solid #ddd;
+    padding-left: 16px;
+}
+@media (max-width: 767px) {
+    .user-sys-plans-index .plan-action-groups { flex-basis: 100%; }
+    .user-sys-plans-index .plan-action-group .btn { min-height: 44px; }
+}
 .user-sys-plans-index .grid-view {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
@@ -532,22 +580,28 @@ CSS
                 <div class="alert alert-warning" style="margin-bottom:15px;padding:8px 12px;">利润统计分组：请先在上方搜索条件中选择<b>账号名称</b>并搜索后，再使用分组功能。</div>
                 <?php endif; ?>
                 <div class="operation-row" style="margin-bottom: 15px;">
-                    <div class="btn-group">
-                        <?= Html::button("批量关闭", ['class' => 'btn btn-danger btn-xs', 'id' => 'batchClose']) ?> &nbsp;
+                    <div class="plan-action-groups">
+                      <div class="plan-action-group" role="group" aria-label="计划启停与复制">
+                        <?= Html::button("批量开启", ['class' => 'btn btn-success btn-xs', 'id' => 'batchOpen']) ?>
+                        <?= Html::button("批量关闭", ['class' => 'btn btn-default btn-xs', 'id' => 'batchClose']) ?>
                         <?php if ($isSuperAdmin): ?>
-                            <?= Html::button('批量复制', ['class' => 'btn btn-primary btn-xs', 'id' => 'batchPlanCopy']) ?> &nbsp;
+                            <?= Html::button('批量复制', ['class' => 'btn btn-primary btn-xs', 'id' => 'batchPlanCopy']) ?>
                         <?php endif; ?>
-                        <?= Html::button("批量开启", ['class' => 'btn btn-success btn-xs', 'id' => 'batchOpen']) ?> &nbsp;
-                        <?= Html::button("批量删除", ['class' => 'btn btn-danger btn-xs', 'id' => 'batchDelete']) ?> &nbsp;
-                        <?= Html::button("批量真实", ['class' => 'btn btn-success btn-xs', 'id' => 'batchTrue']) ?> &nbsp;
-                        <?= Html::button("批量模拟", ['class' => 'btn btn-danger btn-xs', 'id' => 'batchSimulate']) ?> &nbsp;
-                        <?= Html::button("批量正", ['class' => 'btn btn-success btn-xs', 'id' => 'batchForward']) ?> &nbsp;
+                      </div>
+                      <div class="plan-action-group" role="group" aria-label="计划模式与类型">
+                        <?= Html::button("批量真实", ['class' => 'btn btn-success btn-xs', 'id' => 'batchTrue']) ?>
+                        <?= Html::button("批量模拟", ['class' => 'btn btn-default btn-xs', 'id' => 'batchSimulate']) ?>
+                        <?= Html::button("批量正", ['class' => 'btn btn-success btn-xs', 'id' => 'batchForward']) ?>
                         <?= Html::button("批量反", ['class' => 'btn btn-danger btn-xs', 'id' => 'batchReverse']) ?>
-                        <?= Html::button("批量修改类型", ['class' => 'btn btn-primary btn-xs', 'id' => 'batchUpdatePlanType']) ?> &nbsp;
+                        <?= Html::button("批量修改类型", ['class' => 'btn btn-primary btn-xs', 'id' => 'batchUpdatePlanType']) ?>
                         <?= Html::button("加入利润统计分组", array_merge([
                             'class' => 'btn btn-info btn-xs',
                             'id' => 'profitStatAssignOpen',
                         ], !$canUseProfitStatGroups ? ['disabled' => true] : [])) ?>
+                      </div>
+                      <div class="plan-action-group plan-action-group--danger" role="group" aria-label="删除计划">
+                        <?= Html::button("批量删除", ['class' => 'btn btn-danger btn-xs', 'id' => 'batchDelete']) ?>
+                      </div>
                     </div>
                     <div class="pull-right">
                         <?= Html::a($tipTxt, 'javascript:;', ['class' => 'btn red-text']) ?>
@@ -1084,12 +1138,27 @@ CSS
             batchUpdate('status', selectedIds, 0);
         });
         // Batch delete status
+        var batchDeleteBusy = false;
         $('#batchDelete').click(function () {
+            if (batchDeleteBusy) {
+                return;
+            }
             var selectedIds = $('input[name="selection[]"]:checked').map(function () {
                 return this.value;
             }).get();
 
-            batchUpdate('status', selectedIds, -2);
+            if (!selectedIds.length) {
+                window.alert('请先勾选要删除的计划');
+                return;
+            }
+            if (window.confirm('确认删除选中的 ' + selectedIds.length + ' 个计划？删除后无法恢复。')) {
+                batchDeleteBusy = true;
+                $('#batchDelete').prop('disabled', true);
+                batchUpdate('status', selectedIds, -2).always(function () {
+                    batchDeleteBusy = false;
+                    $('#batchDelete').prop('disabled', false);
+                });
+            }
         });
         $('#batchTrue').click(function () {
             var selectedIds = $('input[name="selection[]"]:checked').map(function () {
@@ -1123,9 +1192,15 @@ CSS
             console.log(field, ids, val)
             if (ids.length <= 0) {
                 layer.alert('至少选择一项')
+                return;
             }
             // Perform AJAX request to update the selected items
-            $.post('/forum/user-sys-plans/batch-switch-status', { field: field, ids: ids , val: val}, function (response) {
+            var payload = {field: field, ids: ids, val: val};
+            var csrfParam = $('meta[name="csrf-param"]').attr('content');
+            if (csrfParam) {
+                payload[csrfParam] = $('meta[name="csrf-token"]').attr('content');
+            }
+            return $.post('/forum/user-sys-plans/batch-switch-status', payload, function (response) {
                 if (response.status === 200) {
                     layer.alert(val===-2?'删除成功':'更新成功', function(index){
                         layer.close(index); // Close the alert
@@ -1136,7 +1211,7 @@ CSS
                 } else {
                     layer.alert(response.msg || '批量操作失败.');
                 }
-            }, 'json');
+            }, 'json').fail(function () { window.alert('批量操作请求失败，请刷新列表确认结果'); });
         }
 
         $(".set_remark_pop").click(function (rst) {
@@ -1176,30 +1251,29 @@ CSS
             });
         });
     });
-    $(document).one('click', '.delete-button', function () {
-        var url = $(this).data('url'); // 获取删除的URL
-        var confirmMessage = $(this).data('confirm'); // 获取确认信息
-
-        layui.use('layer', function () {
-            var layer = layui.layer;
-            layer.confirm(confirmMessage, {
-                btn: ['确定', '取消'] //按钮
-            }, function () {
-                // 点击“确定”，执行删除
-                $.post(url, function (data) {
-                    if (data.success) {
-                        // 刷新页面或移除对应的行
-                        location.reload();
-                    } else {
-                        layer.alert('删除失败: ' + data.message);
-                    }
-                }).fail(function() {
-                    layer.alert('删除请求失败，请重试。');
-                });
-            }, function () {
-                // 点击“取消”，什么都不做
-            });
-        });
+    $(document).off('click.planDelete', '.plan-delete-button').on('click.planDelete', '.plan-delete-button', function (event) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        var button = $(this);
+        if (button.prop('disabled') || !window.confirm('确认删除计划 ' + button.data('plan-id') + '？删除后无法恢复。')) {
+            return;
+        }
+        button.prop('disabled', true);
+        var payload = {};
+        var csrfParam = $('meta[name="csrf-param"]').attr('content');
+        if (csrfParam) {
+            payload[csrfParam] = $('meta[name="csrf-token"]').attr('content');
+        }
+        $.ajax({url: button.data('url'), type: 'POST', dataType: 'json', data: payload})
+            .done(function (data) {
+                if (data && data.success === true) {
+                    window.location.reload();
+                } else {
+                    window.alert(data && data.message || '删除失败，请刷新后重试');
+                }
+            })
+            .fail(function () { window.alert('删除请求失败，请刷新列表确认结果'); })
+            .always(function () { button.prop('disabled', false); });
     });
 
     // 修改拖拽功能的实现

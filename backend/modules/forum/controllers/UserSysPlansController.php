@@ -61,7 +61,7 @@ class UserSysPlansController extends BaseController
             'verbs' => [
                 'class' => VerbFilter::className(),
                 'actions' => [
-                    'delete' => ['POST', 'GET'],
+                    'delete' => ['POST'],
                     'create-profit-stat-group' => ['POST'],
                     'delete-profit-stat-group' => ['POST'],
                     'assign-profit-stat-group' => ['POST'],
@@ -997,9 +997,22 @@ class UserSysPlansController extends BaseController
      */
     public function actionDelete($id)
     {
-        $this->findModel($id, \Yii::$app->user->id)->delete();
-        UserSysPlansService::deleteOnePlanDatas($id, $this->_user_id);
+        $plan = $this->findModel($id, \Yii::$app->user->id);
+        $transaction = UserSysPlans::getDb()->beginTransaction();
+        try {
+            if ($plan->delete() === false || !UserSysPlansService::deleteOnePlanDatas((int)$plan->id, (int)$plan->uid)) {
+                throw new \RuntimeException('计划删除失败，请刷新后重试');
+            }
+            $transaction->commit();
+        } catch (\Throwable $exception) {
+            $transaction->rollBack();
+            throw $exception;
+        }
 
+        if (Yii::$app->request->isAjax) {
+            Yii::$app->response->format = \yii\web\Response::FORMAT_JSON;
+            return ['success' => true];
+        }
         return $this->redirect(['index']);
     }
 

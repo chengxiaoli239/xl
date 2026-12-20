@@ -80,17 +80,68 @@ assertSameValue(1, $distinctStats[2]['current_miss'], '不重复123当前遗漏�
 
 $indefiniteCodes = ThreeIndefiniteYlService::getCombinations();
 assertSameValue(20, ThreeIndefiniteYlService::TYPE, '三不定合类型编号错误');
+assertSameValue('three_indefinite_hefen_15x', ThreeIndefiniteYlService::ROW_VAL, '三不定位合分应使用独立汇总标识');
+assertSameValue(3000, ThreeIndefiniteYlService::DEFAULT_PERIODS, '三不定位合默认统计期数错误');
+assertSameValue(300, ThreeIndefiniteYlService::getHistoryPeriods(200), '200期统计应展示300期遗漏历史');
+assertSameValue(150, ThreeIndefiniteYlService::getHistoryPeriods(100), '100期统计应展示150期遗漏历史');
+assertSameValue(4500, ThreeIndefiniteYlService::getHistoryPeriods(3000), '3000期统计应展示4500期遗漏历史');
 assertSameValue(120, count($indefiniteCodes), '三不定合组合总数错误');
 assertSameValue('012', $indefiniteCodes[0], '三不定合首个组合错误');
 assertSameValue('789', $indefiniteCodes[119], '三不定合最后组合错误');
-assertSameValue(true, ThreeIndefiniteYlService::isHit('012', [0, 0, 1, 2]), '三不定合允许前四位任意位置命中');
-assertSameValue(true, ThreeIndefiniteYlService::isHit('012', [0, 1, 2, 3]), '三不定合不限制第四位额外号码');
-assertSameValue(false, ThreeIndefiniteYlService::isHit('012', [0, 0, 1, 1]), '三不定合缺少一个选定号码时不应命中');
+assertSameValue(true, ThreeIndefiniteYlService::isHit('123', [0, 0, 0, 1]), '和值尾数1应命中123');
+assertSameValue(true, ThreeIndefiniteYlService::isHit('123', [0, 0, 0, 2]), '和值尾数2应命中123');
+assertSameValue(true, ThreeIndefiniteYlService::isHit('123', [0, 0, 0, 3]), '和值尾数3应命中123');
+assertSameValue(false, ThreeIndefiniteYlService::isHit('123', [1, 2, 3, 4]), '前四位包含123但三位和值尾数均未命中时不应命中');
+assertSameValue(false, ThreeIndefiniteYlService::isHit('123', [0, 0, 0, 0]), '三位和值尾数不在123中时不应命中');
+
+$indefiniteFilterCounts = array_fill_keys($indefiniteCodes, 0);
+for ($number = 0; $number < 10000; $number++) {
+    $drawCodes = array_map('intval', str_split(sprintf('%04d', $number)));
+    foreach ($indefiniteCodes as $combination) {
+        if (ThreeIndefiniteYlService::isHit($combination, $drawCodes)) {
+            $indefiniteFilterCounts[$combination]++;
+        }
+    }
+}
+foreach ($indefiniteFilterCounts as $combination => $count) {
+    assertSameValue(7599, $count, '三不定位合'.$combination.'应对应7599组号码');
+}
+
 $indefiniteStats = ThreeIndefiniteYlService::calculate([
-    ['qihao' => '003', 'code1' => 0, 'code2' => 0, 'code3' => 1, 'code4' => 2],
-    ['qihao' => '002', 'code1' => 0, 'code2' => 1, 'code3' => 2, 'code4' => 3],
-], ['012', '013', '123']);
-assertSameValue($distinctStats, $indefiniteStats, '三不定合应与三字不重复遵循同一命中口径');
+    ['qihao' => '003', 'code1' => 1, 'code2' => 2, 'code3' => 3, 'code4' => 4],
+    ['qihao' => '002', 'code1' => 0, 'code2' => 0, 'code3' => 0, 'code4' => 1],
+    ['qihao' => '001', 'code1' => 0, 'code2' => 0, 'code3' => 0, 'code4' => 0],
+], ['123']);
+assertSameValue(1, $indefiniteStats[0]['current_miss'], '三不定位合当前遗漏应按和值尾数命中计算');
+assertSameValue(1, $indefiniteStats[0]['hit_count'], '三不定位合命中次数应按和值尾数计算');
+$extendedHistoryStats = ThreeIndefiniteYlService::calculate([
+    ['qihao' => '005', 'code1' => 9, 'code2' => 9, 'code3' => 9, 'code4' => 9],
+], ['123'], [
+    ['qihao' => '005', 'code1' => 1, 'code2' => 2, 'code3' => 3, 'code4' => 4],
+    ['qihao' => '004', 'code1' => 0, 'code2' => 0, 'code3' => 0, 'code4' => 1],
+    ['qihao' => '003', 'code1' => 1, 'code2' => 2, 'code3' => 3, 'code4' => 4],
+    ['qihao' => '002', 'code1' => 0, 'code2' => 0, 'code3' => 0, 'code4' => 1],
+    ['qihao' => '001', 'code1' => 1, 'code2' => 2, 'code3' => 3, 'code4' => 4],
+]);
+assertSameValue(0, $extendedHistoryStats[0]['hit_count'], '命中次数仍应按用户所选统计期数计算');
+assertSameValue('1', $extendedHistoryStats[0]['yl_records'], '遗漏记录应使用扩展后的历史窗口');
+
+$longHistoryDraws = [];
+for ($position = 0; $position < 100; $position++) {
+    $hit = $position % 2 === 0;
+    $longHistoryDraws[] = [
+        'qihao' => (string)(1000 - $position),
+        'code1' => 0,
+        'code2' => 0,
+        'code3' => 0,
+        'code4' => $hit ? 1 : 0,
+    ];
+}
+$longHistoryStats = ThreeIndefiniteYlService::calculate([
+    ['qihao' => '1000', 'code1' => 0, 'code2' => 0, 'code3' => 0, 'code4' => 0],
+], ['123'], $longHistoryDraws);
+assertSameValue(0, $longHistoryStats[0]['hit_count'], '长遗漏历史不能改变所选期数内的命中次数');
+assertSameValue(45, count(explode('-', $longHistoryStats[0]['yl_records'])), '三不定位合应显示最近45条遗漏历史记录');
 
 $brotherCodes = ThreeBrothersYlService::getCombinations();
 assertSameValue(10, count($brotherCodes), '三兄弟组合数量错误');

@@ -20,7 +20,7 @@ if ((int)$combo_type === \backend\service\statics\yl\ThreeSameYlService::TYPE) {
     $hitDescription = '前四位中所选数字至少出现3次即命中，包含四重，顺序不限；';
 }
 if ($isThreeIndefinite) {
-    $hitDescription = '前四位包含所选三个不同数字即命中，位置不限；';
+    $hitDescription = '前四位任取三个位置求和，和值尾数命中所选三个数字之一即命中；';
 }
 if ((int)$combo_type === \backend\service\statics\yl\DoublePairYlService::TYPE) {
     $comboName = '双双重';
@@ -29,12 +29,15 @@ if ((int)$combo_type === \backend\service\statics\yl\DoublePairYlService::TYPE) 
 }
 $this->title = $comboName.'遗漏';
 $this->params['breadcrumbs'][] = $this->title;
+$historyPeriods = $isThreeIndefinite
+    ? \backend\service\statics\yl\ThreeIndefiniteYlService::getHistoryPeriods((int)$periods)
+    : (int)$periods;
 ?>
 <section class="ssc-static-yl-index wrapper site-min-height">
     <section class="panel">
         <header class="panel-heading">
             <?php include __DIR__.'/index_tab.php'; ?>
-            <?= Html::encode($this->title) ?>，统计最近 <?= (int)$periods ?> 期
+            <?= Html::encode($this->title) ?>，统计最近 <?= (int)$periods ?> 期<?= $isThreeIndefinite ? '，遗漏记录查看最近 '.(int)$historyPeriods.' 期' : '' ?>
         </header>
         <div class="panel-body">
             <?php include __DIR__.'/code_type_tab.php'; ?>
@@ -76,20 +79,28 @@ $this->params['breadcrumbs'][] = $this->title;
                         [
                             'attribute' => 'current_miss',
                             'label' => '当前遗漏',
-                            'value' => static function ($row) use ($periods) {
-                                return !empty($row['is_window_limit']) ? '≥'.$periods : $row['current_miss'];
+                            'format' => 'raw',
+                            'value' => static function ($row) use ($periods, $isThreeIndefinite) {
+                                $display = !empty($row['is_window_limit']) ? '≥'.$periods : (string)$row['current_miss'];
+                                return \backend\helpers\MissHistoryFormatter::renderValue($row['current_miss'], $display, $isThreeIndefinite ? 5 : null);
                             },
                         ],
-                        ['attribute' => 'last_time_miss', 'label' => '上次遗漏'],
-                        ['attribute' => 'max_miss', 'label' => '区间最大遗漏'],
+                        [
+                            'attribute' => 'last_time_miss', 'label' => '上次遗漏', 'format' => 'raw',
+                            'value' => static fn($row) => \backend\helpers\MissHistoryFormatter::renderValue($row['last_time_miss'], (string)$row['last_time_miss'], $isThreeIndefinite ? 5 : null),
+                        ],
+                        [
+                            'attribute' => 'max_miss', 'label' => '区间最大遗漏', 'format' => 'raw',
+                            'value' => static fn($row) => \backend\helpers\MissHistoryFormatter::renderValue($row['max_miss'], (string)$row['max_miss'], $isThreeIndefinite ? 5 : null),
+                        ],
                         ['attribute' => 'hit_count', 'label' => '命中次数'],
                         [
                             'attribute' => 'yl_records',
                             'label' => '遗漏记录',
                             'format' => 'raw',
-                            'value' => static function ($row) use ($periods) {
+                            'value' => static function ($row) use ($periods, $isThreeIndefinite) {
                                 $display = !empty($row['is_window_limit']) ? '≥'.$periods : (string)$row['current_miss'];
-                                return \backend\helpers\MissHistoryFormatter::render($row['current_miss'], $row['yl_records'], $display);
+                                return \backend\helpers\MissHistoryFormatter::render($row['current_miss'], $row['yl_records'], $display, false, $isThreeIndefinite ? 5 : null);
                             },
                         ],
                     ],

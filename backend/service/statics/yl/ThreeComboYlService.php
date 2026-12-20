@@ -24,6 +24,16 @@ class ThreeComboYlService
         return min($periods, static::MAX_PERIODS);
     }
 
+    public static function getHistoryPeriods(int $periods): int
+    {
+        return static::normalizePeriods($periods);
+    }
+
+    protected static function getHistoryMissRecordLimit(): int
+    {
+        return 30;
+    }
+
     public static function getCombinations(): array
     {
         $codes = [];
@@ -78,10 +88,12 @@ class ThreeComboYlService
         return true;
     }
 
-    public static function calculate(array $draws, ?array $onlyCodes = null): array
+    public static function calculate(array $draws, ?array $onlyCodes = null, ?array $historyDraws = null): array
     {
         $combinations = $onlyCodes ?: static::getCombinations();
+        $historyDraws = $historyDraws ?? $draws;
         $hits = array_fill_keys($combinations, []);
+        $historyHits = $historyDraws === $draws ? null : array_fill_keys($combinations, []);
         $scanned = 0;
 
         foreach ($draws as $position => $draw) {
@@ -95,6 +107,15 @@ class ThreeComboYlService
             $scanned++;
         }
 
+        if ($historyHits !== null) {
+            foreach ($historyDraws as $position => $draw) {
+                $drawCodes = static::getDrawCodes($draw);
+                foreach (static::matchingCombinations($drawCodes, $historyHits) as $combination) {
+                    $historyHits[$combination][] = (int)$position;
+                }
+            }
+        }
+
         $statistics = [];
         foreach ($combinations as $combination) {
             $comboHits = $hits[$combination];
@@ -103,11 +124,9 @@ class ThreeComboYlService
             $lastRange = '';
             $maxMiss = 0;
             $maxRange = '';
-            $missRecords = [];
 
             for ($index = 1, $count = count($comboHits); $index < $count; $index++) {
                 $miss = $comboHits[$index]['position'] - $comboHits[$index - 1]['position'] - 1;
-                $missRecords[] = $miss;
                 $range = $comboHits[$index - 1]['qihao'].'-'.$comboHits[$index]['qihao'];
                 if ($index === 1) {
                     $lastMiss = $miss;
@@ -119,6 +138,18 @@ class ThreeComboYlService
                 }
             }
 
+            $historyMissRecords = [];
+            $comboHistoryHits = $historyHits === null
+                ? array_column($comboHits, 'position')
+                : $historyHits[$combination];
+            for ($index = 1, $count = count($comboHistoryHits); $index < $count; $index++) {
+                $historyMissRecords[] = $comboHistoryHits[$index] - $comboHistoryHits[$index - 1] - 1;
+            }
+            $historyRecordLimit = static::getHistoryMissRecordLimit();
+            if ($historyRecordLimit > 0) {
+                $historyMissRecords = array_slice($historyMissRecords, 0, $historyRecordLimit);
+            }
+
             $statistics[$combination] = [
                 'code' => $combination,
                 'current_miss' => $currentMiss,
@@ -128,7 +159,7 @@ class ThreeComboYlService
                 'max_range' => $maxRange,
                 'history_max_miss' => max($currentMiss, $maxMiss),
                 'hit_count' => count($comboHits),
-                'yl_records' => implode('-', array_slice($missRecords, 0, 30)),
+                'yl_records' => implode('-', $historyMissRecords),
                 'is_window_limit' => empty($comboHits) && $scanned > 0,
             ];
         }
@@ -170,11 +201,14 @@ class ThreeComboYlService
             }
         }
 
-        $cacheKey = static::ROW_VAL.'_yl_'.$lotteryType.'_'.$lastIndexId.'_'.$periods.'_'.md5(implode(',', $onlyCodes));
+        $historyPeriods = static::getHistoryPeriods($periods);
+        $cacheKey = static::ROW_VAL.'_yl_'.$lotteryType.'_'.$lastIndexId.'_'.$periods.'_'.$historyPeriods.'_'.md5(implode(',', $onlyCodes));
         $cache = \Yii::$app->cache;
         $statistics = $cache->get($cacheKey);
         if (!is_array($statistics)) {
-            $statistics = static::calculate(static::fetchDraws($lotteryType, $periods), $onlyCodes ?: null);
+            $draws = static::fetchDraws($lotteryType, $periods);
+            $historyDraws = $historyPeriods === $periods ? $draws : static::fetchDraws($lotteryType, $historyPeriods);
+            $statistics = static::calculate($draws, $onlyCodes ?: null, $historyDraws);
             $cache->set($cacheKey, $statistics, 300);
         }
 
@@ -185,8 +219,10 @@ class ThreeComboYlService
     {
         $periods = static::normalizePeriods($periods);
         $draws = static::fetchDraws($lotteryType, $periods);
-        $statistics = static::calculate($draws);
-        $lastIndexId = empty($draws) ? 0 : (int)$draws[0]['index_id'];
+        $historyPeriods = static::getHistoryPeriods($periods);
+        $historyDraws = $historyPeriods === $periods ? $draws : static::fetchDraws($lotteryType, $historyPeriods);
+        $statistics = static::calculate($draws, null, $historyDraws);
+        $lastIndexId = empty($historyDraws) ? 0 : (int)$historyDraws[0]['index_id'];
         $row = static::findSummaryRow($lotteryType) ?: new SscStaticYl();
         $isNew = $row->isNewRecord;
 
