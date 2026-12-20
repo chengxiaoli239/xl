@@ -52,11 +52,14 @@ class Lucky5AiPredictionService
         $settings = self::getSettings();
         $settings->simulation_enabled = !empty($input['simulation_enabled']) ? 1 : 0;
         $settings->provider = 'openai_compatible';
-        $settings->protocol = in_array(($input['protocol'] ?? 'responses'), ['responses', 'chat_completions'], true)
-            ? $input['protocol'] : 'responses';
+        $settings->protocol = $input['protocol'] ?? 'responses';
         $baseUrl = trim((string)($input['base_url'] ?? ''));
         if (strlen($baseUrl) > 255 || self::endpoint($baseUrl, $settings->protocol) === null) {
-            return ['status' => 422, 'msg' => '请填写已允许的 HTTPS API 地址，并确认接口路径与协议一致'];
+            $host = strtolower((string)parse_url($baseUrl, PHP_URL_HOST));
+            if ($host !== '' && !self::hostAllowed($host)) {
+                return ['status' => 422, 'msg' => '中转域名未加入服务器白名单，本次修改未保存。'];
+            }
+            return ['status' => 422, 'msg' => '请使用 HTTPS 域名或 /v1 地址，检查路径与接口协议是否一致。'];
         }
         $settings->base_url = rtrim($baseUrl, '/');
         $settings->model = trim((string)($input['model'] ?? ''));
@@ -87,6 +90,9 @@ class Lucky5AiPredictionService
             }
             $settings->api_key_ciphertext = base64_encode(Yii::$app->security->encryptByKey($apiKey, $encryptionKey));
         }
+        if ($settings->simulation_enabled && !self::providerConfigured($settings)) {
+            return ['status' => 422, 'msg' => '开启持续模拟前请填写模型名称和 API Key。更换中转域名后须重新填写 Key。'];
+        }
         if (!$settings->save()) {
             return ['status' => 500, 'msg' => 'AI配置保存失败'];
         }
@@ -110,6 +116,40 @@ class Lucky5AiPredictionService
             'provider_configured' => self::providerConfigured($settings),
             'api_key_configured' => self::readApiKey($settings) !== '',
         ];
+    }
+
+    /** Test the saved provider only; no draw queries, fallback or simulation writes. */
+    public static function testConnection(?ClientInterface $client = null): array
+    {
+        $settings = self::getSettings();
+        if ((int)$settings->enabled !== 1) {
+            return ['status' => 422, 'msg' => '请先开启并保存 AI 服务总开关。'];
+        }
+        if (!self::providerConfigured($settings)) {
+            return ['status' => 422, 'msg' => '请先保存有效的中转地址、模型名称和 API Key。'];
+        }
+        $coverage = (int)$settings->coverage_size;
+        $settings->timeout_seconds = min(15, (int)$settings->timeout_seconds);
+        try {
+            $sample = [['qihao' => 'sample', 'code' => '0123']];
+            $result = self::callProvider($settings, self::buildBaseline($sample, $coverage), $sample, $coverage, $client ?: new Client());
+            self::normalizePositions($result['positions'] ?? [], $coverage);
+            return ['status' => 200, 'msg' => '连接成功，模型返回的模拟数据格式正确。'];
+        } catch (\GuzzleHttp\Exception\GuzzleException $e) {
+            return ['status' => 502, 'msg' => '中转服务连接失败或超时，请检查网络和 HTTPS 地址。'];
+        } catch (\Throwable $e) {
+            $status = (int)$e->getCode();
+            if ($status >= 300 && $status <= 599) {
+                $hint = match ($status) {
+                    401, 403 => '请检查 API Key 和模型权限',
+                    429 => '请检查额度或稍后重试',
+                    400, 404, 422 => '请检查协议、路径和模型名称',
+                    default => '请检查中转服务状态',
+                };
+                return ['status' => 502, 'msg' => "中转服务返回 HTTP {$status}，{$hint}。"];
+            }
+            return ['status' => 502, 'msg' => '模型未返回有效的四位候选数据，请检查协议和模型输出。'];
+        }
     }
 
     public static function predictFromHistory(array $history, ?int $coverage = null, ?ClientInterface $client = null, ?Lucky5AiSettings $settings = null): array
@@ -214,7 +254,7 @@ class Lucky5AiPredictionService
             'timeout' => max(5, min(60, (int)$settings->timeout_seconds)), 'connect_timeout' => 5, 'http_errors' => false,
         ]);
         if ($response->getStatusCode() !== 200) {
-            throw new \RuntimeException('模型接口状态异常');
+            throw new \RuntimeException('模型接口状态异常', $response->getStatusCode());
         }
         $payload = json_decode($response->getBody()->read(65536), true);
         $text = $payload['choices'][0]['message']['content'] ?? $payload['output_text'] ?? '';
@@ -270,8 +310,7 @@ class Lucky5AiPredictionService
             || preg_match('/(?:^|\.)(?:local|localhost|internal|lan)$/i', $host)) {
             return null;
         }
-        $allowedHosts = preg_split('/[\s,]+/', strtolower(trim((string)getenv('LUCKY5_AI_ALLOWED_API_HOSTS'))), -1, PREG_SPLIT_NO_EMPTY);
-        if ($host !== 'api.openai.com' && !in_array($host, $allowedHosts, true)) {
+        if (!self::hostAllowed($host)) {
             return null;
         }
         $suffix = $protocol === 'chat_completions' ? '/chat/completions' : '/responses';
@@ -296,9 +335,29 @@ class Lucky5AiPredictionService
         return is_string($value) ? trim($value) : '';
     }
 
+    private static function hostAllowed(string $host): bool
+    {
+        $hosts = preg_split('/[\s,]+/', strtolower(self::runtimeSetting('LUCKY5_AI_ALLOWED_API_HOSTS')), -1, PREG_SPLIT_NO_EMPTY);
+        return $host === 'api.openai.com' || in_array($host, $hosts, true);
+    }
+
+    // FPM and cron share one project-only file outside the web root and releases.
+    private static function runtimeSetting(string $name): string
+    {
+        $releases = dirname(__DIR__, 4);
+        if (basename($releases) === 'releases') {
+            $path = dirname($releases) . '/shared/config/lucky5-ai.json';
+            if (is_readable($path)) {
+                $config = json_decode((string)file_get_contents($path), true);
+                return is_string($config[$name] ?? null) ? trim($config[$name]) : '';
+            }
+        }
+        return trim((string)getenv($name));
+    }
+
     private static function encryptionKey(): string
     {
-        return trim((string)getenv('LUCKY5_AI_ENCRYPTION_KEY'));
+        return self::runtimeSetting('LUCKY5_AI_ENCRYPTION_KEY');
     }
 
 }

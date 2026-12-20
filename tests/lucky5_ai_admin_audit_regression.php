@@ -131,7 +131,7 @@ $modalRequest = Yii::$app->request;
 $_GET['modal'] = '1';
 $modalRequest->setQueryParams(['modal' => '1']);
 $modalPage = $controller->actionAiSettings();
-if (!str_contains($modalPage, 'ai-settings-modal-body') || str_contains($modalPage, '<section class="wrapper site-min-height">')) {
+if (!str_contains($modalPage, 'ai-settings-modal-body') || !str_contains($modalPage, '测试连接') || str_contains($modalPage, '<section class="wrapper site-min-height">')) {
     throw new RuntimeException('AI 设置未按弹窗模式渲染');
 }
 $modalRequest->setQueryParams([]);
@@ -172,6 +172,11 @@ if (backend\models\Lucky5AiAccess::findOne(3)) {
 }
 $app->user->setIdentity($admin);
 $app->request->headers->set('X-Requested-With', 'XMLHttpRequest');
+$app->request->setBodyParams(['test_saved' => '1'] + $csrf);
+$probe = $controller->actionSaveAiProvider();
+if ($probe['status'] !== 422 || !str_contains($probe['msg'], '总开关') || !$app->db->createCommand('SELECT api_key_ciphertext IS NOT NULL FROM lt_lucky5_ai_settings WHERE id=1')->queryScalar()) {
+    throw new RuntimeException('测试连接必须遵守总开关且不得覆盖已保存的模型配置');
+}
 foreach (['1', '0', '0', '1'] as $i => $enabled) {
     $app->request->setBodyParams(['enabled' => $enabled] + $csrf);
     $result = $controller->actionToggleAiAccess(3);

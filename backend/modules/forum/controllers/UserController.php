@@ -225,6 +225,15 @@ class UserController extends BaseController
         if (!$request->getIsSecureConnection()) {
             throw new ForbiddenHttpException('请通过 HTTPS 保存模型配置');
         }
+        if ($request->post('test_saved') === '1') {
+            $result = Lucky5AiPredictionService::testConnection();
+            if ($request->getIsAjax()) {
+                Yii::$app->response->format = \yii\web\Response::FORMAT_JSON;
+                return $result;
+            }
+            Yii::$app->session->setFlash($result['status'] === 200 ? 'success' : 'error', $result['msg']);
+            return $this->redirect(['ai-settings']);
+        }
         $post = $request->post('AiProvider', []);
         if (!is_array($post)) {
             throw new \yii\web\BadRequestHttpException('模型配置格式无效');
@@ -291,15 +300,17 @@ class UserController extends BaseController
         $this->requireLucky5SuperAdmin();
         $this->validateLucky5AiPost();
         $uid = filter_var(Yii::$app->request->post('uid'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        $ok = $uid && \backend\service\clients\Lucky5AiSimulationService::start((int)$uid);
+        $reason = '请填写有效的账号 UID。';
+        $ok = $uid && \backend\service\clients\Lucky5AiSimulationService::start((int)$uid, $reason);
         if ($ok) {
             AdminAccessLogService::recordLucky5AiAdminEvent(
                 'simulation_started', (int)$uid, ['enabled' => 1],
                 (int)$this->_user_id, (string)(Yii::$app->user->identity->email ?? '')
             );
         }
-        Yii::$app->session->setFlash($ok ? 'success' : 'error', $ok ? '模拟实验已启动，将独立跟进开奖结果' : '实验未启动，请检查模型配置、AI 和模拟开关、账号授权及当前实验状态');
-        return $this->redirect(['ai-simulation']);
+        $message = $ok ? '模拟实验已启动，将独立跟进开奖结果' : $reason;
+        Yii::$app->session->setFlash($ok ? 'success' : 'error', $message);
+        return $this->redirect(['ai-simulation', 'uid' => (int)$uid]);
     }
 
     private function requireLucky5SuperAdmin(): void

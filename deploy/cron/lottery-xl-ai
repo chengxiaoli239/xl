@@ -1,0 +1,2 @@
+# Independent of the draw and betting queues. An idle tick does not call the provider.
+* * * * * ec2-user cd /www/wwwroot/lt/lottery_xl/current && /usr/bin/flock -n /www/wwwroot/lt/lottery_xl/shared/ai-tick/run.lock /usr/bin/timeout 90 /www/server/php/84/bin/php yii lucky5-ai-simulation/tick >/dev/null 2>&1 && /usr/bin/touch -c /www/wwwroot/lt/lottery_xl/shared/ai-tick/run.lock

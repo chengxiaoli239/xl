@@ -38,7 +38,7 @@ if (!$asModal):
 
             <hr>
             <h4>模型与中转 API</h4>
-            <p class="text-muted">API Key 只保存加密密文，页面不会回显。服务器需要配置 LUCKY5_AI_ENCRYPTION_KEY；中转域名需加入 LUCKY5_AI_ALLOWED_API_HOSTS。</p>
+            <p class="text-muted">请填写已加入白名单的 HTTPS 地址。API Key 加密保存，不会回显。更换域名时请重新填写。</p>
             <div class="alert alert-warning"><strong>安全边界：</strong>模型只用于独立模拟实验，不会创建下注任务，也不会进入开奖、异常监控或号码监控队列。</div>
             <?= Html::beginForm(['save-ai-provider'], 'post', ['class' => 'ai-modal-form', 'csrf' => false]) ?>
                 <?= Html::hiddenInput($request->csrfParam, $request->getCsrfToken()) ?>
@@ -79,6 +79,15 @@ if (!$asModal):
                     <span class="text-muted" style="margin-left:10px" data-ai-provider-status><?= $providerSettings['provider_configured'] ? '配置完整，待实测' : '配置未完成' ?></span>
                 </div>
             <?= Html::endForm() ?>
+            <?= Html::beginForm(['save-ai-provider'], 'post', ['class' => 'ai-modal-form ai-test-saved', 'csrf' => false]) ?>
+                <?= Html::hiddenInput($request->csrfParam, $request->getCsrfToken()) ?>
+                <?= Html::hiddenInput('test_saved', '1') ?>
+                <?= Html::submitButton('测试连接', ['class' => 'btn btn-info']) ?>
+                <span class="help-block">仅测试已保存的配置，发送一次模拟样本，可能产生 API 费用。不会启动实验。</span>
+            <?= Html::endForm() ?>
+            <?php if ($asModal): ?>
+                <div class="ai-provider-feedback alert" role="status" hidden></div>
+            <?php endif; ?>
 <?php if (!$asModal): ?>
         </div>
     </div>

@@ -85,6 +85,16 @@ $closed = Lucky5AiPredictionService::predictFromHistory($history, 9, $client);
 assertLucky5AiPrediction($closed['source'] === 'statistical_fallback' && count($mock) === 2,
     'saving provider settings must preserve the closed global switch and skip HTTP');
 $app->db->createCommand()->update('lt_lucky5_ai_settings', ['enabled' => 1], ['id' => 1])->execute();
+$probeMock = new MockHandler([new Response(200, [], $responseBody), new Response(401, [], 'secret-error'), new Response(200, [], '{}')]);
+$probeClient = new Client(['handler' => HandlerStack::create($probeMock)]);
+$beforeProbe = Lucky5AiPredictionService::getSettings()->attributes;
+assertLucky5AiPrediction(Lucky5AiPredictionService::testConnection($probeClient)['status'] === 200, 'saved provider should accept a synthetic test');
+$probe = $probeMock->getLastRequest();
+assertLucky5AiPrediction((string)$probe->getUri() === 'https://proxy.example.com/v1/responses' && !str_contains((string)$probe->getBody(), '20261208'), 'probe must only send a synthetic request');
+$denied = Lucky5AiPredictionService::testConnection($probeClient);
+assertLucky5AiPrediction($denied['status'] !== 200 && str_contains($denied['msg'], '401') && !str_contains($denied['msg'], 'secret-error'), 'show status, not provider response');
+assertLucky5AiPrediction(Lucky5AiPredictionService::testConnection($probeClient)['status'] !== 200, 'invalid output is not a passing test');
+assertLucky5AiPrediction(Lucky5AiPredictionService::getSettings()->attributes === $beforeProbe, 'probe must not save');
 $predicted = Lucky5AiPredictionService::predictFromHistory($history, 9, $client);
 assertLucky5AiPrediction($predicted['source'] === 'model' && $predicted['coverage'] === 9, 'Responses API mock should produce a 9-digit-per-position candidate set');
 assertLucky5AiPrediction(count($predicted['positions'][0]) === 9, 'model positions should preserve the configured coverage');
@@ -97,6 +107,10 @@ $invalid = Lucky5AiPredictionService::saveSettings([
     'protocol' => 'responses', 'base_url' => 'https://not-allowed.example/v1', 'model' => 'test',
 ], 1);
 assertLucky5AiPrediction(($invalid['status'] ?? 0) === 422, 'unapproved proxy host must be rejected');
+assertLucky5AiPrediction(str_contains($invalid['msg'], '白名单'), 'explain unapproved relay host');
+$badPath = Lucky5AiPredictionService::saveSettings(['protocol'=>'responses', 'base_url'=>'https://proxy.example.com/v1/chat/completions'], 1);
+assertLucky5AiPrediction(str_contains($badPath['msg'], '协议'), 'distinguish protocol mismatch');
+assertLucky5AiPrediction(Lucky5AiPredictionService::getSettings()->attributes === $beforeProbe, 'failed validation must preserve saved settings');
 
 $settings = Lucky5AiPredictionService::saveSettings([
     'protocol' => 'chat_completions', 'base_url' => 'https://proxy.example.com/v1',

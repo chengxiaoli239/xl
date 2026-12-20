@@ -1,0 +1,5 @@
+backend/service/clients/Lucky5AiPredictionService.php
+backend/service/clients/Lucky5AiSimulationService.php
+backend/modules/forum/controllers/UserController.php
+backend/modules/forum/views/user/ai-settings.php
+backend/modules/forum/views/user/_ai-settings-dialog.php

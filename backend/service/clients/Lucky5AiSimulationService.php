@@ -17,9 +17,10 @@ final class Lucky5AiSimulationService
     private const RUN = '{{%lucky5_ai_simulation}}';
     private const PERIOD = '{{%lucky5_ai_simulation_period}}';
 
-    public static function start(int $uid): bool
+    public static function start(int $uid, ?string &$reason = null): bool
     {
-        if (!self::tablesReady() || !self::isAllowed($uid) || !Lucky5AiPredictionService::providerConfigured()) {
+        $reason = self::startFailureReason($uid);
+        if ($reason !== '') {
             return false;
         }
         $now = time();
@@ -29,8 +30,18 @@ final class Lucky5AiSimulationService
             $db->createCommand()->insert(self::RUN, ['id' => 1] + $data)->execute();
             return true;
         } catch (IntegrityException $exception) {
-            return $db->createCommand()->update(self::RUN, $data, ['and', ['id' => 1], ['<=', 'ends_at', $now]])->execute() === 1;
+            $updated = $db->createCommand()->update(self::RUN, $data, ['and', ['id' => 1], ['<=', 'ends_at', $now]])->execute() === 1;
+            if (!$updated) $reason = '已有模拟实验运行中，请等待结束。';
+            return $updated;
         }
+    }
+
+    private static function startFailureReason(int $uid): string
+    {
+        if (!self::tablesReady()) return '模拟实验数据表尚未就绪。';
+        if (!self::isAllowed($uid, $reason)) return $reason;
+        if (!Lucky5AiPredictionService::providerConfigured()) return '模型配置不完整，请先保存中转地址、模型和 API Key。';
+        return '';
     }
 
     public static function tick(?ClientInterface $client = null, ?callable $clock = null): string
@@ -148,12 +159,21 @@ final class Lucky5AiSimulationService
         return (int)$run['ends_at'] > $now && self::isAllowed((int)$run['uid']);
     }
 
-    private static function isAllowed(int $uid): bool
+    private static function isAllowed(int $uid, ?string &$reason = null): bool
     {
         $settings = Lucky5AiPredictionService::getSettings();
-        return (int)$settings->enabled === 1 && (int)$settings->simulation_enabled === 1
-            && $uid > 0 && AdminModel::findIdentity($uid) !== null
-            && Lucky5AiAccessService::getUserAccess($uid)['enabled'];
+        if ((int)$settings->enabled !== 1) {
+            $reason = '请先开启并保存 AI 服务总开关。';
+        } elseif ((int)$settings->simulation_enabled !== 1) {
+            $reason = '请在 AI 分析设置中勾选「允许模拟实验持续跟进」，并点击「保存模型配置」。';
+        } elseif ($uid <= 0 || AdminModel::findIdentity($uid) === null) {
+            $reason = '请填写有效且正常启用的账号 UID。';
+        } elseif (!Lucky5AiAccessService::getUserAccess($uid)['enabled']) {
+            $reason = '该账号尚未开通 AI 授权。';
+        } else {
+            return true;
+        }
+        return false;
     }
 
     private static function periods(int $started): Query

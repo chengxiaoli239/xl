@@ -62,31 +62,51 @@ aiSettingsDialog.on('submit', '.ai-modal-form', function (event) {
     var form = $(this);
     var buttons = aiSettingsContent.find(':submit');
     if (buttons.filter(':disabled').length) return;
+    var testing = form.hasClass('ai-test-saved');
+    var provider = testing || form.find('#ai-provider-url').length > 0;
+    var bottom = aiSettingsContent.find('.ai-provider-feedback');
+    var feedback = provider ? bottom : aiSettingsFeedback;
+    function report(message, success) {
+        feedback.toggleClass('alert-success', success).toggleClass('alert-danger', !success)
+            .text(message).prop('hidden', false);
+        feedback[0].scrollIntoView({block: 'nearest'});
+    }
+    bottom.add(aiSettingsFeedback).prop('hidden', true);
+    if (testing && aiSettingsContent.data('providerDirty')) {
+        report('模型配置已修改，请先保存再测试连接。', false);
+        return;
+    }
     buttons.prop('disabled', true);
-    aiSettingsFeedback.prop('hidden', true);
-    $.ajax({url: form.attr('action'), type: 'POST', data: form.serialize(), dataType: 'json'})
+    if (testing) feedback.removeClass('alert-danger alert-success').text('正在测试已保存的配置…').prop('hidden', false);
+    $.ajax({url: form.attr('action'), type: 'POST', data: form.serialize(), dataType: 'json', timeout: 22000})
         .done(function (result) {
             if (result.status === 200) {
                 form.find('[name="AiProvider[api_key]"]').val('');
                 if (result.provider) {
+                    aiSettingsContent.data('providerDirty', false);
                     form.find('[name="AiProvider[api_key]"]').attr('placeholder',
                         result.provider.api_key_configured ? '已配置，留空保持不变' : '尚未配置');
                     form.find('[data-ai-provider-status]').text(result.provider.provider_configured ? '配置完整，待实测' : '配置未完成');
                 }
             }
-            showAiSettingsFeedback(result.msg || '保存失败，请重试。', result.status === 200);
-        }).fail(function () {
-            showAiSettingsFeedback('保存请求未完成，请检查登录状态和连接后重试。', false);
+            report(result.msg || '操作失败，请重试。', result.status === 200);
+        }).fail(function (xhr) {
+            report(xhr.status === 403 ? '请通过 HTTPS 登录超级管理员账号后再操作。' : '请求未完成，请检查登录状态和网络。', false);
         }).always(function () {
             buttons.prop('disabled', false);
         });
+});
+
+aiSettingsDialog.on('input change', '[name^="AiProvider["]', function () {
+    aiSettingsContent.data('providerDirty', true);
+    aiSettingsContent.find('.ai-provider-feedback').prop('hidden', true);
 });
 
 aiSettingsDialog.on('hide.bs.modal', function (event) {
     if (aiSettingsContent.find(':submit:disabled').length) event.preventDefault();
 }).on('hidden.bs.modal', function () {
     if (aiSettingsRequest) aiSettingsRequest.abort();
-    aiSettingsContent.empty();
+    aiSettingsContent.empty().removeData('providerDirty');
     $('#lucky5-ai-settings-trigger').focus();
 });
 JS);
