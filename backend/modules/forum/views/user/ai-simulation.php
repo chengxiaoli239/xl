@@ -16,6 +16,12 @@ $sources = [
     'statistical_fallback_after_error' => '模型失败，使用基线',
     'skipped' => '已跳过',
 ];
+$renderHit = static function ($hit): string {
+    if ($hit === null) {
+        return '<span style="color:#667085">-</span>';
+    }
+    return (int)$hit ? '<strong style="color:#137344">是</strong>' : '<strong style="color:#b42318">否</strong>';
+};
 ?>
 <section class="wrapper site-min-height">
     <div class="panel">
@@ -61,8 +67,8 @@ $sources = [
                         <td><?= $row['coverage_size'] ? number_format((int)$row['coverage_size'] ** 4) : '—' ?></td>
                         <td><?= $positions ? Html::encode(implode(' / ', array_map(static function (array $digits): string { return implode('', $digits); }, $positions))) : '—' ?></td>
                         <td><?= $row['settled_at'] ? '已结算' : ($row['positions'] ? '待开奖' : '—') ?></td>
-                        <td><?= $row['hit'] === null ? '-' : ((int)$row['hit'] ? '是' : '否') ?></td>
-                        <td><?= $row['baseline_hit'] === null ? '-' : ((int)$row['baseline_hit'] ? '是' : '否') ?></td>
+                        <td><?= $renderHit($row['hit']) ?></td>
+                        <td><?= $renderHit($row['baseline_hit']) ?></td>
                     </tr><?php endforeach; ?></tbody>
                 </table></div>
                 <?php endif; ?>
