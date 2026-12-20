@@ -32,7 +32,6 @@ $stateJson = Json::htmlEncode($dashboard);
          data-bet-settings-url="<?= Html::encode(Url::to(['/forum/number-monitor/bet-settings'])) ?>"
          data-update-bet-settings-url="<?= Html::encode(Url::to(['/forum/number-monitor/update-bet-settings'])) ?>"
          data-save-history-retention-url="<?= Html::encode(Url::to(['/forum/number-monitor/save-history-retention'])) ?>"
-         data-preview-url="<?= Html::encode(Url::to(['/forum/number-monitor/preview'])) ?>"
          data-create-url="<?= Html::encode(Url::to(['/forum/number-monitor/create'])) ?>"
          data-create-folder-url="<?= Html::encode(Url::to(['/forum/number-monitor/create-folder-scheme'])) ?>"
          data-toggle-url="<?= Html::encode(Url::to(['/forum/number-monitor/toggle'])) ?>"
@@ -80,7 +79,7 @@ $stateJson = Json::htmlEncode($dashboard);
                 <div class="nm-import-head">
                     <div>
                         <h2>添加号码文件</h2>
-                        <span class="nm-muted" id="nm-account-scheme-capacity">每个账号默认 200 套，管理员可单独设置至 800 套；每个 TXT 最多 25 套，每套最多 10,000 组（保留重复号码）</span>
+                        <span class="nm-muted"><span id="nm-account-scheme-capacity"></span>每个 TXT 最多 25 套，每套最多 10,000 组（保留重复号码）</span>
                     </div>
                     <div class="nm-mobile-draws-action">
                         <button type="button" id="nm-mobile-draws-toggle" aria-label="查看最近开奖号" aria-controls="nm-draws-panel" aria-expanded="false">
@@ -1749,6 +1748,73 @@ function numberMonitorRetryDelay(failureCount) {
         document.getElementById('nm-delete-scheme').focus();
     }
 
+    // LOCAL_PREVIEW_START
+    // Mirror NumberSchemeParser for display only. Creation always validates the original TXT on the server.
+    function readPreviewText(file) {
+        return new Promise(function (resolve, reject) {
+            var reader = new FileReader();
+            reader.onerror = reader.onabort = function () { reject(new Error('无法读取 TXT 文件')); };
+            reader.onload = function () {
+                try {
+                    if (typeof reader.result === 'string') resolve(reader.result);
+                    else resolve(new TextDecoder('utf-8', {fatal:true}).decode(reader.result));
+                } catch (error) {
+                    reject(new Error('TXT 文件编码无效，请保存为 UTF-8'));
+                }
+            };
+            if (typeof TextDecoder === 'function') reader.readAsArrayBuffer(file);
+            else reader.readAsText(file, 'UTF-8');
+        });
+    }
+
+    async function previewFile(file, summaryOnly) {
+        if (!/\.txt$/i.test(file.name)) throw new Error('请选择有效的 TXT 文件');
+        if (file.size > 2097152) throw new Error('TXT 文件不能超过 2 MB');
+        if (!file.size) throw new Error('请选择包含号码的 TXT 文件');
+        var text = await readPreviewText(file);
+        var start = 0, end = text.length;
+        while (start < end && /[ \t\n\r\0\v]/.test(text[start])) start++;
+        while (end > start && /[ \t\n\r\0\v]/.test(text[end - 1])) end--;
+        var groups = text.slice(start, end).replace(/\r\n|[\r\v\f\u0085\u2028\u2029]/g, '\n').split(/\n(?:[ \t]*\n)+/);
+        var schemes = [];
+        var lastYield = Date.now();
+        for (var i = 0; i < groups.length; i++) {
+            // Yield between large schemes so polling, sound and button feedback stay responsive.
+            if (Date.now() - lastYield >= 12) {
+                await new Promise(function (resolve) { setTimeout(resolve, 0); });
+                lastYield = Date.now();
+            }
+            // Only a leading UTF-8 BOM is stripped by the decoder. Embedded BOMs are not separators in PHP.
+            var group = groups[i].replace(/[，、；;|]/g, ' ').replace(/x/g, 'X')
+                .replace(/[^\S\uFEFF]+/g, ' ').replace(/ ?, ?/g, ',');
+            var token = /([0-9X](?:,?[0-9X]){3})(?![0-9X])|[, ]+|./g;
+            var count = 0, fixed = 0, mixed = false, patterns = [], match;
+            while ((match = token.exec(group)) !== null) {
+                if (!match[1]) {
+                    if (match[0][0] === ',' || match[0][0] === ' ') continue;
+                    throw new Error('每个号码须为四位 0-9 或 X，且仅支持逗号或空格分隔');
+                }
+                var pattern = match[1].replace(/,/g, '');
+                var digits = pattern.replace(/X/g, '').length;
+                if (!count) fixed = digits;
+                if (digits !== fixed) mixed = true;
+                count++;
+                if (!summaryOnly && count <= 10000) patterns.push(pattern);
+            }
+            if (!count) continue;
+            if (mixed) throw new Error('每套方案中的号码需要使用相同定数');
+            if (fixed < 2) throw new Error('仅支持二定、三定和四定号码');
+            if (count > 10000) throw new Error('单套方案不能超过 10,000 组号码');
+            if (schemes.length >= 25) throw new Error('单个文件最多支持 25 套方案');
+            var scheme = {title:'方案 ' + (schemes.length + 1) + ' · ' + fixed + ' 定', fixed_count:fixed, pattern_count:count};
+            if (!summaryOnly) scheme.patterns = patterns;
+            schemes.push(scheme);
+        }
+        if (!schemes.length) throw new Error('没有识别到有效号码，每个号码需要包含 4 位数字或 X');
+        return schemes;
+    }
+    // LOCAL_PREVIEW_END
+
     function formForFile(file) {
         var form = new FormData();
         var selected = file || selectedFile;
@@ -2334,7 +2400,7 @@ function numberMonitorRetryDelay(failureCount) {
         if (capacityLabel && canEdit) {
             var accountSchemeCount = Number(state.account_scheme_count || 0);
             var accountSchemeLimit = Number(state.account_scheme_limit || 200);
-            capacityLabel.textContent = '当前账号 ' + accountSchemeCount + '/' + accountSchemeLimit + ' 套；管理员可设置至 800 套。每个 TXT 最多 25 套，每套最多 10,000 组（保留重复号码）';
+            capacityLabel.textContent = '当前账号 ' + accountSchemeCount + '/' + accountSchemeLimit + ' 套；';
         }
         var latestIssue = state.draws && state.draws.length ? String(state.draws[0].qihao || '') : '';
         document.getElementById('nm-current-issue').textContent = latestIssue ? '最新 ' + latestIssue : '等待开奖';
@@ -2638,24 +2704,20 @@ function numberMonitorRetryDelay(failureCount) {
             folderPreviewEntries = [];
             var files = selectedFolderFiles.slice();
             var total = 0;
-            function previewNext(index) {
-                if (index >= files.length) return Promise.resolve();
-                var batch = files.slice(index, index + 6);
-                setFeedback('正在识别 ' + (index + 1) + '-' + (index + batch.length) + '/' + files.length, '');
-                return Promise.all(batch.map(function (file, batchIndex) {
-                    var form = formForFile(file);
-                    form.append('summary_only', '1');
-                    return request(root.dataset.previewUrl, form).catch(function (error) {
-                        throw new Error('「' + file.name + '」：' + error.message);
-                    }).then(function (body) {
-                        folderPreviewEntries[index + batchIndex] = body.schemes;
-                        total += body.schemes.length;
-                    });
-                })).then(function () {
-                    return previewNext(index + batch.length);
-                });
+            async function previewFolder() {
+                for (var index = 0; index < files.length; index++) {
+                    if (index % 6 === 0) {
+                        setFeedback('正在识别 ' + (index + 1) + '-' + Math.min(index + 6, files.length) + '/' + files.length, '');
+                    }
+                    try {
+                        folderPreviewEntries[index] = await previewFile(files[index], true);
+                        total += folderPreviewEntries[index].length;
+                    } catch (error) {
+                        throw new Error('「' + files[index].name + '」：' + error.message);
+                    }
+                }
             }
-            previewNext(0).then(function () {
+            previewFolder().then(function () {
                 previewed = true;
                 var preview = document.getElementById('nm-preview-list');
                 preview.innerHTML = folderPreviewHtml(files, folderPreviewEntries);
@@ -2666,9 +2728,9 @@ function numberMonitorRetryDelay(failureCount) {
             return;
         }
         document.getElementById('nm-preview-list').hidden = true;
-        request(root.dataset.previewUrl, formForFile()).then(function (body) {
-            renderPreview(body.schemes);
-            setFeedback('识别到 ' + body.schemes.length + ' 套方案', 'success');
+        previewFile(selectedFile).then(function (schemes) {
+            renderPreview(schemes);
+            setFeedback('识别到 ' + schemes.length + ' 套方案', 'success');
         }).catch(function (error) { previewed = false; setFeedback(error.message, 'error'); })
             .finally(function () { busy = false; updateFileLabel(); });
     });
@@ -2681,9 +2743,9 @@ function numberMonitorRetryDelay(failureCount) {
         var schemeIndex = Number(folderPreview.dataset.folderSchemeIndex);
         if (!file) return;
         busy = true; updateFileLabel();
-        request(root.dataset.previewUrl, formForFile(file)).then(function (body) {
-            if (!body.schemes[schemeIndex]) throw new Error('方案不存在，请重新预览');
-            previewSchemes = body.schemes;
+        previewFile(file).then(function (schemes) {
+            if (!schemes[schemeIndex]) throw new Error('方案不存在，请重新预览');
+            previewSchemes = schemes;
             setFeedback('', '');
             openPreviewScheme(schemeIndex, folderPreview);
         }).catch(function (error) { setFeedback('「' + file.name + '」预览失败：' + error.message, 'error'); })
