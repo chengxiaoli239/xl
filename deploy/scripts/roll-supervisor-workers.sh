@@ -29,7 +29,9 @@ PHP_REAL="$(readlink -f "$PHP")"
   echo "current does not point to requested release $RELEASE" >&2
   exit 10
 }
-[[ -x "$PHP_REAL" && -x "$SUPERVISORCTL" && -f "$SUPERVISOR_CONFIG" ]] || {
+[[ -x "$PHP_REAL" ]] && \
+  "$SUDO_BIN" -n test -x "$SUPERVISORCTL" && \
+  "$SUDO_BIN" -n test -f "$SUPERVISOR_CONFIG" || {
   echo "PHP or Supervisor control path is unavailable" >&2
   exit 11
 }

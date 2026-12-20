@@ -145,19 +145,111 @@ use yii\widgets\ActiveForm;
 
                 <!--?= $form->field($model, 'update_time')->textInput() ?-->
 
-                <div class="form-group">
-                    <div class="col-lg-offset-2 col-lg-10">
-                        <?= Html::submitButton(Yii::t('app', 'Save'), ['class' => 'btn btn-danger']) ?>
-                    </div>
-                </div>
+                <?php include __DIR__.'/act-button.php'; ?>
                 <?php ActiveForm::end(); ?>
             </div>
         </section>
     </div>
 </div>
-<!-- 布局已加载jQuery 2.0.3，无需重复加载 -->
+<div class="modal fade" id="rstTipModal" tabindex="-1" role="dialog" aria-labelledby="twod-query-title" aria-hidden="true">
+    <div class="modal-dialog" role="document" style="max-width:720px;width:94%;margin:40px auto;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="关闭"><span aria-hidden="true">×</span></button>
+                <h4 class="modal-title" id="twod-query-title">二定遗漏查询</h4>
+            </div>
+            <div class="modal-body"><div id="twod-query-result" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh;overflow:auto"></div></div>
+            <div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">关闭</button></div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="modalTable" tabindex="-1" role="dialog" aria-labelledby="profits-query-title" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document" style="max-width:900px;width:96%;margin:40px auto;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="关闭"><span aria-hidden="true">×</span></button>
+                <h4 class="modal-title" id="profits-query-title">利润统计</h4>
+            </div>
+            <div class="modal-body" style="overflow:auto;max-height:65vh">
+                <p id="modalTable-title"></p>
+                <table class="table table-bordered table-hover">
+                    <thead><tr><th>#</th><th>时间</th><th>盈亏</th><th>中期数</th><th>总期数</th><th>总组数</th></tr></thead>
+                    <tbody id="twod-profits-rows"></tbody>
+                </table>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">关闭</button></div>
+        </div>
+    </div>
+</div>
+<!-- 页面布局已加载 jQuery，无需重复加载 -->
 <script>
 $(function () {
+    $('.id-query').on('click', function () {
+        var $button = $(this);
+        var $result = $('#twod-query-result');
+        var $form = $button.closest('form');
+        $button.prop('disabled', true);
+        $result.text('正在按当前填写条件查询，请稍候…');
+        $('#rstTipModal').modal('show');
+        $.ajax({
+            url: '/forum/ssc-static-yl/query',
+            method: 'POST',
+            dataType: 'json',
+            data: $form.serialize() + '&type=' + encodeURIComponent($button.data('type'))
+        }).done(function (rst) {
+            if (!rst || Number(rst.status) >= 400) {
+                $result.text((rst && rst.msg) || '查询失败，请检查筛选条件后重试。');
+                return;
+            }
+            var queryLines = [
+                '号码：' + (rst.code_desc || '当前筛选结果'),
+                '组数：' + (rst.counts == null ? 0 : rst.counts),
+                '当前遗漏：' + (rst.current_times == null ? 0 : rst.current_times),
+                '本周最大遗漏：' + (rst.week_max_miss == null ? 0 : rst.week_max_miss) + ' 次；最大连中：' + (rst.week_max_hit == null ? 0 : rst.week_max_hit) + ' 次',
+                '本月最大遗漏：' + (rst.month_max_miss == null ? 0 : rst.month_max_miss) + ' 次；最大连中：' + (rst.month_max_hit == null ? 0 : rst.month_max_hit) + ' 次',
+                '遗漏记录：' + (rst.yl_str || '暂无记录')
+            ];
+            $result.text(queryLines.join('\n'));
+        }).fail(function () {
+            $result.text('查询请求失败，请稍后重试。');
+        }).always(function () {
+            $button.prop('disabled', false);
+        });
+    });
+
+    $('.id-query-profits').on('click', function () {
+        var $button = $(this);
+        var $rows = $('#twod-profits-rows').empty();
+        var $form = $button.closest('form');
+        $button.prop('disabled', true);
+        $('#modalTable-title').text('正在按当前填写条件统计…');
+        $('#modalTable').modal('show');
+        $.ajax({
+            url: '/forum/ssc-static-yl/query-profits',
+            method: 'POST',
+            dataType: 'json',
+            data: $form.serialize() + '&static_type=' + encodeURIComponent($button.data('static-type'))
+        }).done(function (rst) {
+            if (!rst || Number(rst.status) >= 400 || !$.isArray(rst.datas)) {
+                $('#modalTable-title').text((rst && rst.msg) || '利润统计失败，请检查条件后重试。');
+                return;
+            }
+            $('#modalTable-title').text(rst.code_desc || '当前筛选结果');
+            $.each(rst.datas, function (index, row) {
+                var $tr = $('<tr>');
+                var values = [index + 1, row.time, row.profits, row.zj_qishus, row.all_qishus, row.counts];
+                for (var i = 0; i < values.length; i++) {
+                    $tr.append($('<td>').text(values[i] == null ? '' : values[i]));
+                }
+                $rows.append($tr);
+            });
+        }).fail(function () {
+            $('#modalTable-title').text('利润统计请求失败，请稍后重试。');
+        }).always(function () {
+            $button.prop('disabled', false);
+        });
+    });
+
     $('.checkbox-item').click(function() {
         var name = $(this).attr('name');
         $('input[name="' + name + '"]').not(this).prop('checked', false);
