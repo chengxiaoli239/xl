@@ -32,6 +32,111 @@ $this->params['breadcrumbs'][] = $this->title;
 $historyPeriods = $isThreeIndefinite
     ? \backend\service\statics\yl\ThreeIndefiniteYlService::getHistoryPeriods((int)$periods)
     : (int)$periods;
+
+$this->registerCss(<<<'CSS'
+.combo-yl-grid .combo-mobile-omission,
+.combo-yl-grid .combo-mobile-history {
+    display: none;
+}
+
+@media (max-width: 767px) {
+    .combo-yl-grid {
+        margin-right: -8px;
+        margin-left: -8px;
+    }
+
+    .combo-yl-grid .table {
+        display: block;
+        table-layout: fixed;
+        width: 100%;
+    }
+
+    .combo-yl-grid .table thead,
+    .combo-yl-grid .table tbody {
+        display: block;
+    }
+
+    .combo-yl-grid .table tr {
+        display: grid;
+        grid-template-columns: minmax(0, .88fr) minmax(112px, 1.2fr) minmax(0, 2.5fr);
+        align-items: stretch;
+    }
+
+    .combo-yl-grid .table tr > :first-child {
+        display: none;
+    }
+
+    .combo-yl-grid .table tr > :nth-child(2) {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    .combo-yl-grid .table tr > .combo-mobile-omission {
+        display: table-cell !important;
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    .combo-yl-grid .table tr > .combo-mobile-history {
+        display: table-cell !important;
+        grid-column: 3;
+        grid-row: 1;
+    }
+
+    .combo-yl-grid .table th,
+    .combo-yl-grid .table td {
+        min-width: 0;
+        width: auto;
+        padding: 5px 6px;
+        font-size: 12px;
+        line-height: 1.45;
+        vertical-align: middle;
+        overflow-wrap: anywhere;
+    }
+
+    .combo-yl-grid .table thead th {
+        text-align: center;
+        background: #f4f7fa;
+    }
+
+    .combo-yl-grid .table tbody td:nth-child(2) {
+        text-align: center;
+        font-weight: 600;
+    }
+
+    .combo-yl-grid .table .combo-mobile-omission {
+        text-align: left;
+    }
+
+    .combo-yl-grid .table .combo-mobile-omission .omission-line {
+        display: block;
+        white-space: nowrap;
+    }
+
+    .combo-yl-grid .table .combo-mobile-omission .omission-line + .omission-line {
+        margin-top: 2px;
+    }
+
+    .combo-yl-grid .table .combo-mobile-history {
+        text-align: left;
+        word-break: break-word;
+    }
+}
+
+@media (max-width: 380px) {
+    .combo-yl-grid .table tr {
+        grid-template-columns: minmax(0, .78fr) minmax(108px, 1.16fr) minmax(0, 2.35fr);
+    }
+
+    .combo-yl-grid .table th,
+    .combo-yl-grid .table td {
+        padding-right: 4px;
+        padding-left: 4px;
+        font-size: 11px;
+    }
+}
+CSS
+);
 ?>
 <section class="ssc-static-yl-index wrapper site-min-height">
     <section class="panel">
@@ -69,7 +174,7 @@ $historyPeriods = $isThreeIndefinite
             <span class="help-block" style="display:inline-block;margin:0 0 0 10px;"><?= Html::encode($hitDescription) ?>统计期数最大10000。</span>
             <?= Html::endForm() ?>
 
-            <div class="table-responsive">
+            <div class="table-responsive combo-yl-grid">
                 <?= GridView::widget([
                     'dataProvider' => $dataProvider,
                     'tableOptions' => ['class' => 'table table-striped table-bordered'],
@@ -79,6 +184,8 @@ $historyPeriods = $isThreeIndefinite
                         [
                             'attribute' => 'current_miss',
                             'label' => '当前遗漏',
+                            'headerOptions' => ['class' => 'hidden-xs'],
+                            'contentOptions' => ['class' => 'hidden-xs'],
                             'format' => 'raw',
                             'value' => static function ($row) use ($periods, $isThreeIndefinite) {
                                 $display = !empty($row['is_window_limit']) ? '≥'.$periods : (string)$row['current_miss'];
@@ -87,17 +194,46 @@ $historyPeriods = $isThreeIndefinite
                         ],
                         [
                             'attribute' => 'last_time_miss', 'label' => '上次遗漏', 'format' => 'raw',
+                            'headerOptions' => ['class' => 'hidden-xs'],
+                            'contentOptions' => ['class' => 'hidden-xs'],
                             'value' => static fn($row) => \backend\helpers\MissHistoryFormatter::renderValue($row['last_time_miss'], (string)$row['last_time_miss'], $isThreeIndefinite ? 5 : null),
                         ],
                         [
                             'attribute' => 'max_miss', 'label' => '区间最大遗漏', 'format' => 'raw',
+                            'headerOptions' => ['class' => 'hidden-xs'],
+                            'contentOptions' => ['class' => 'hidden-xs'],
                             'value' => static fn($row) => \backend\helpers\MissHistoryFormatter::renderValue($row['max_miss'], (string)$row['max_miss'], $isThreeIndefinite ? 5 : null),
                         ],
-                        ['attribute' => 'hit_count', 'label' => '命中次数'],
+                        [
+                            'attribute' => 'hit_count',
+                            'label' => '命中次数',
+                            'headerOptions' => ['class' => 'hidden-xs'],
+                            'contentOptions' => ['class' => 'hidden-xs'],
+                        ],
+                        [
+                            'label' => '遗漏',
+                            'format' => 'raw',
+                            'headerOptions' => ['class' => 'visible-xs combo-mobile-omission'],
+                            'contentOptions' => ['class' => 'visible-xs combo-mobile-omission'],
+                            'value' => static function ($row) use ($periods) {
+                                $current = !empty($row['is_window_limit']) ? '≥'.$periods : $row['current_miss'];
+                                $lines = [
+                                    '当前：' . $current,
+                                    '上次：' . $row['last_time_miss'],
+                                    '区间最大：' . $row['max_miss'],
+                                    '命中次数：' . $row['hit_count'],
+                                ];
+                                return implode('', array_map(static function ($line) {
+                                    return Html::tag('span', Html::encode($line), ['class' => 'omission-line']);
+                                }, $lines));
+                            },
+                        ],
                         [
                             'attribute' => 'yl_records',
                             'label' => '遗漏记录',
                             'format' => 'raw',
+                            'headerOptions' => ['class' => 'visible-xs combo-mobile-history'],
+                            'contentOptions' => ['class' => 'visible-xs combo-mobile-history'],
                             'value' => static function ($row) use ($periods, $isThreeIndefinite) {
                                 $display = !empty($row['is_window_limit']) ? '≥'.$periods : (string)$row['current_miss'];
                                 return \backend\helpers\MissHistoryFormatter::render($row['current_miss'], $row['yl_records'], $display, false, $isThreeIndefinite ? 5 : null);

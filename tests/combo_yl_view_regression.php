@@ -63,7 +63,14 @@ foreach ($cases as [$service, $codeType, $label, $count]) {
         || strpos($html, '>二字复式</a>') === false
         || strpos($html, 'SscStaticYl%5Btype%5D=13') === false
         || strpos($html, 'SscStaticYl%5Btype%5D=14') === false
-        || strpos($html, '≥'.$service::DEFAULT_PERIODS) === false) {
+        || strpos($html, '≥'.$service::DEFAULT_PERIODS) === false
+        || strpos($html, 'combo-yl-grid') === false
+        || strpos($html, 'combo-mobile-omission') === false
+        || strpos($html, 'combo-mobile-history') === false
+        || strpos($html, '当前：') === false
+        || strpos($html, '上次：') === false
+        || strpos($html, '区间最大：') === false
+        || strpos($html, '命中次数：') === false) {
         throw new RuntimeException($label.' view render failed');
     }
 }
