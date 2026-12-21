@@ -78,7 +78,11 @@ $windowCompleted = $useWindowStats && $windowSetting->completed_at
                     //'filterModel' => $searchModel,
                     'tableOptions' => ['class' => 'table table-striped table-bordered'],
                     'columns' => [
-                        ['class' => 'yii\grid\SerialColumn','headerOptions'=>['width'=>'3%']],
+                        [
+                            'class' => 'yii\grid\SerialColumn',
+                            'headerOptions' => ['width'=>'3%', 'class' => 'code-type-mobile-serial'],
+                            'contentOptions' => ['class' => 'code-type-mobile-serial'],
+                        ],
 
                         //'id',
                         //'val',
@@ -100,7 +104,7 @@ $windowCompleted = $useWindowStats && $windowSetting->completed_at
                                 return Html::a(Html::encode($txt), 'javascript:;', $options);
                             }
                         ],
-                        ['attribute' => 'current_miss','headerOptions'=>['width'=>'6%'],'label'=>'当前遗漏',
+                        ['attribute' => 'current_miss','headerOptions'=>['width'=>'6%', 'class' => 'hidden-xs'],'contentOptions'=>['class' => 'hidden-xs'],'label'=>'当前遗漏',
                             'value' => function($model) {
                                 return $model->current_miss;
                             }
