@@ -13,7 +13,7 @@ $locations = [BetsBackend::BET_TYPE_SERVER_API => '云服务器', BetsBackend::B
     <?= Html::beginForm(['/forum/user/switch-is-local-bet', 'id' => (int)$model->id, 'status' => $location] + $listParams, 'post', [
         'csrf' => false,
         'style' => 'margin:0',
-        'onsubmit' => "if (!window.confirm('确定切换到" . $label . "下注？')) return false; var button = this.getElementsByTagName('button')[0]; if (button) { button.disabled = true; button.innerHTML = '正在切换…'; } return true;",
+        'onsubmit' => "var button = this.getElementsByTagName('button')[0]; if (button) { button.setAttribute('aria-busy', 'true'); button.innerHTML = '正在切换…'; } return true;",
     ]) ?>
     <?= Html::hiddenInput($request->csrfParam, $request->csrfToken) ?>
     <?= Html::submitButton($label, [

@@ -49,7 +49,9 @@ sameQuickQueryValue(true, strpos($locationView, '$request->csrfToken') !== false
 sameQuickQueryValue(true, strpos($locationView, 'BET_TYPE_SERVER_API') !== false, 'cloud target must remain available');
 sameQuickQueryValue(true, strpos($locationView, 'BET_TYPE_LOCAL_API') !== false, 'local target must remain available');
 sameQuickQueryValue(true, strpos($locationView, '正在切换…') !== false, 'mobile click must provide immediate switching feedback');
-sameQuickQueryValue(true, strpos($locationView, 'getElementsByTagName') !== false, 'switch feedback must use a legacy-browser-compatible DOM API');
+sameQuickQueryValue(true, strpos($locationView, "setAttribute('aria-busy', 'true')") !== false, 'switch submission must expose its pending state');
+sameQuickQueryValue(false, strpos($locationView, 'window.confirm') !== false, 'switch submission must not be blocked by a mobile browser native confirmation dialog');
+sameQuickQueryValue(false, strpos($locationView, 'button.disabled = true') !== false, 'switch submission must not disable its submit control before navigation');
 
 $staticSource = file_get_contents(dirname(__DIR__).'/backend/service/StaticService.php');
 $twoDigitMissMethodStart = strpos($staticSource, 'public static function getYlByCodes2(');
