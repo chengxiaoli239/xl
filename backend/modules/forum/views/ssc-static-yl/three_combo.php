@@ -34,9 +34,52 @@ $historyPeriods = $isThreeIndefinite
     : (int)$periods;
 
 $this->registerCss(<<<'CSS'
-.combo-yl-grid .combo-mobile-omission,
-.combo-yl-grid .combo-mobile-history {
+.combo-yl-grid .combo-mobile-omission {
     display: none;
+}
+
+/* Keep the history column inside the desktop table instead of letting the
+ * long history value disappear off the right edge of the viewport. */
+@media (min-width: 768px) {
+    .combo-yl-grid .table {
+        width: 100%;
+        table-layout: fixed;
+    }
+
+    .combo-yl-grid .table th,
+    .combo-yl-grid .table td {
+        min-width: 0;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+    }
+
+    .combo-yl-grid .table th:nth-child(1),
+    .combo-yl-grid .table td:nth-child(1) {
+        width: 5%;
+    }
+
+    .combo-yl-grid .table th:nth-child(2),
+    .combo-yl-grid .table td:nth-child(2) {
+        width: 13%;
+    }
+
+    .combo-yl-grid .table th:nth-child(3),
+    .combo-yl-grid .table td:nth-child(3),
+    .combo-yl-grid .table th:nth-child(4),
+    .combo-yl-grid .table td:nth-child(4),
+    .combo-yl-grid .table th:nth-child(5),
+    .combo-yl-grid .table td:nth-child(5),
+    .combo-yl-grid .table th:nth-child(6),
+    .combo-yl-grid .table td:nth-child(6) {
+        width: 9%;
+        text-align: center;
+    }
+
+    .combo-yl-grid .table th:nth-child(8),
+    .combo-yl-grid .table td:nth-child(8) {
+        width: 37%;
+        text-align: left;
+    }
 }
 
 @media (max-width: 767px) {
@@ -217,8 +260,8 @@ CSS
                         [
                             'label' => '遗漏',
                             'format' => 'raw',
-                            'headerOptions' => ['class' => 'visible-xs combo-mobile-omission'],
-                            'contentOptions' => ['class' => 'visible-xs combo-mobile-omission'],
+                            'headerOptions' => ['class' => 'combo-mobile-omission'],
+                            'contentOptions' => ['class' => 'combo-mobile-omission'],
                             'value' => static function ($row) use ($periods) {
                                 $current = !empty($row['is_window_limit']) ? '≥'.$periods : $row['current_miss'];
                                 $lines = [
@@ -236,8 +279,8 @@ CSS
                             'attribute' => 'yl_records',
                             'label' => '遗漏记录',
                             'format' => 'raw',
-                            'headerOptions' => ['class' => 'visible-xs combo-mobile-history'],
-                            'contentOptions' => ['class' => 'visible-xs combo-mobile-history'],
+                            'headerOptions' => ['class' => 'combo-mobile-history'],
+                            'contentOptions' => ['class' => 'combo-mobile-history'],
                             'value' => static function ($row) use ($periods, $isThreeIndefinite) {
                                 $display = !empty($row['is_window_limit']) ? '≥'.$periods : (string)$row['current_miss'];
                                 return \backend\helpers\MissHistoryFormatter::render($row['current_miss'], $row['yl_records'], $display, false, $isThreeIndefinite ? 5 : null);

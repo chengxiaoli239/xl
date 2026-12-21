@@ -438,17 +438,60 @@ $columns = array_merge(
 }
 .user-sys-plans-index .plan-action-group .btn,
 .user-sys-plans-index .plan-delete-button {
-    min-height: 36px;
-    min-width: 36px;
-    padding: 8px 10px;
+    min-height: 34px;
+    min-width: 0;
+    padding: 6px 9px;
+    white-space: nowrap;
 }
 .user-sys-plans-index .plan-action-group--danger {
     border-left: 1px solid #ddd;
     padding-left: 16px;
 }
 @media (max-width: 767px) {
-    .user-sys-plans-index .plan-action-groups { flex-basis: 100%; }
-    .user-sys-plans-index .plan-action-group .btn { min-height: 44px; }
+    .user-sys-plans-index .operation-row {
+        gap: 10px;
+    }
+    .user-sys-plans-index .plan-action-groups {
+        flex-basis: 100%;
+        width: 100%;
+        gap: 8px;
+    }
+    .user-sys-plans-index .plan-action-group {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+        width: 100%;
+    }
+    .user-sys-plans-index .plan-action-group .btn {
+        width: 100%;
+        min-height: 34px;
+        padding: 5px 4px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 12px;
+    }
+    .user-sys-plans-index .plan-action-group--danger {
+        border-top: 1px solid #eee;
+        border-left: 0;
+        padding-top: 8px;
+        padding-left: 0;
+    }
+    .user-sys-plans-index .plan-action-group--danger .btn {
+        grid-column: span 1;
+    }
+    .user-sys-plans-index .operation-row > .pull-right {
+        float: none !important;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        width: 100%;
+    }
+    .user-sys-plans-index .operation-row > .pull-right .btn {
+        min-width: 0;
+        padding: 5px 6px;
+        font-size: 12px;
+    }
 }
 .user-sys-plans-index .grid-view {
     overflow-x: auto;
