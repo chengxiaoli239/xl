@@ -1,0 +1,3 @@
+backend/service/StaticService.php
+backend/modules/forum/views/user/_client_download_links.php
+backend/modules/forum/views/user-sys-plans/index.php
