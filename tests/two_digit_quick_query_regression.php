@@ -61,4 +61,11 @@ sameQuickQueryValue(true, strpos($twoDigitMissMethod, 'buildPositionMatchWhere((
 sameQuickQueryValue(true, strpos($twoDigitMissMethod, '$allSscKjData = [];') !== false, 'binary omission query must safely initialize empty draw data');
 sameQuickQueryValue(false, strpos($twoDigitMissMethod, '$SscKjData[$key-1]') !== false, 'binary omission query must not read an undefined previous row');
 
+$staticMethodStart = strpos($staticSource, 'public static function getYlByCodes(');
+$staticMethodEnd = strpos($staticSource, 'public static function buildPositionMatchWhere(', $staticMethodStart);
+$staticMethod = substr($staticSource, $staticMethodStart, $staticMethodEnd - $staticMethodStart);
+sameQuickQueryValue(true, strpos($staticMethod, 'if(count($SscKjData) > 1)') !== false, 'two-digit omission history must include two consecutive hits');
+sameQuickQueryValue(true, strpos($staticMethod, 'array_merge([(string)$current_times], $historyParts)') !== false, 'current omission must be the first history item');
+sameQuickQueryValue(true, strpos($staticMethod, "rtrim(\$yl_str, '-')") !== false, 'omission history must not end with a dangling separator');
+
 echo "two_digit_quick_query_regression: OK (position matching, fail-closed empty input, both switch targets)\n";

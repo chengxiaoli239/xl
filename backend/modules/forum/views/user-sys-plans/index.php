@@ -446,9 +446,47 @@ $columns = array_merge(
     border-left: 1px solid #ddd;
     padding-left: 16px;
 }
+.user-sys-plans-index .plan-action-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin-left: auto;
+}
 @media (max-width: 767px) {
-    .user-sys-plans-index .plan-action-groups { flex-basis: 100%; }
-    .user-sys-plans-index .plan-action-group .btn { min-height: 44px; }
+    .user-sys-plans-index .operation-row {
+        flex-direction: column;
+        gap: 8px;
+    }
+    .user-sys-plans-index .plan-action-groups {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        flex: 0 0 auto;
+        width: 100%;
+    }
+    .user-sys-plans-index .plan-action-group {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+    }
+    .user-sys-plans-index .plan-action-group--danger {
+        border-left: 0;
+        padding-left: 0;
+    }
+    .user-sys-plans-index .plan-action-group .btn {
+        width: 100%;
+        min-width: 0;
+        min-height: 40px;
+        padding: 5px 4px;
+        line-height: 1.25;
+        white-space: normal;
+    }
+    .user-sys-plans-index .plan-action-summary {
+        width: 100%;
+        margin-left: 0;
+        justify-content: space-between;
+    }
 }
 .user-sys-plans-index .grid-view {
     overflow-x: auto;
@@ -610,7 +648,7 @@ CSS
                         <?= Html::button("批量删除", ['class' => 'btn btn-danger btn-xs', 'id' => 'batchDelete']) ?>
                       </div>
                     </div>
-                    <div class="pull-right">
+                    <div class="plan-action-summary">
                         <?= Html::a($tipTxt, 'javascript:;', ['class' => 'btn red-text']) ?>
                         <?= Html::tag('span', '总盈利: ' . number_format($all_profits, 2), [
                             'class' => 'btn',

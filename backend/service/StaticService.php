@@ -2650,7 +2650,9 @@ class StaticService extends BaseService {
         $maxHitSet = []; # 最大连中集合
         $max_miss = 0;
         $yl_str = '';
-        if(count($SscKjData) > 2){
+        // 两次命中即可形成一段遗漏记录；此前要求 >2 会让只有两次连续命中的
+        // 二定查询退化成单个数字，前端再被高亮逻辑补上一个多余的 “-”。
+        if(count($SscKjData) > 1){
             $allKjData = [];
             foreach($SscKjData as $key=>$r){
                 //p([$r['index_id'], $lastIndexId, $lastIndexId7, $lastIndexId30], 0);
@@ -2698,7 +2700,13 @@ class StaticService extends BaseService {
         }
         $currentIndexId = $latestHitIndexId ?? (isset($SscKjData[0]['index_id']) ? (int)$SscKjData[0]['index_id'] : 0);
         $current_times = max(0, $lastIndexId - $currentIndexId);
-        if(empty($yl_str)) $yl_str = $last_times;
+        if($latestHitIndexId !== null){
+            $historyParts = $yl_str === '' ? [] : explode('-', trim($yl_str, '-'));
+            // 遗漏记录从当前期开始，连续命中会明确显示为 0-0-0……。
+            $yl_str = implode('-', array_merge([(string)$current_times], $historyParts));
+        }elseif(empty($yl_str)){
+            $yl_str = $last_times;
+        }
         if(empty($maxWeekYlSet)){
             $maxWeekYlSet = $maxMonthYlSet ? : [1];
         }
@@ -2710,7 +2718,7 @@ class StaticService extends BaseService {
 
         //p([/*max($maxWeekYlSet), max($maxMonthYlSet), */'maxWeekYlSet'=>$maxWeekYlSet, 'maxMonthYlSet'=>$maxMonthYlSet, 'yl_str'=>$yl_str]);
         if(!empty($maxWeekYlSet)){
-            $yl_str = str_replace('-'.max($maxWeekYlSet).'-', '-<strong><font color="red">'.max($maxWeekYlSet).'</font></strong>-', $yl_str).'-';
+            $yl_str = str_replace('-'.max($maxWeekYlSet).'-', '-<strong><font color="red">'.max($maxWeekYlSet).'</font></strong>-', $yl_str);
         }
         if(!empty($maxMonthYlSet)){
             $yl_str = str_replace('-'.max($maxMonthYlSet).'-', '-'.'<strong><font color="green">'.max($maxMonthYlSet).'</font></strong>-', $yl_str);
@@ -2740,7 +2748,7 @@ class StaticService extends BaseService {
             'max_hit' => max($maxHitSet?:[1]) ?: 1,   // 历史最大连中
             //'max_range' => $max_range,   // 近200期内的最大遗漏范围
             'counts' => count($codes),   // 组数
-            'yl_str' => BaseStringHelper::truncate($yl_str,1400),
+            'yl_str' => BaseStringHelper::truncate(rtrim($yl_str, '-'),1400),
             //'yl_str' => trim($yl_str, '-'),
             'codeData' => $codeData,
         ];
