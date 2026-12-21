@@ -62,7 +62,7 @@ $this->registerCss(<<<'CSS'
         align-items: stretch;
     }
 
-    .combo-yl-grid .table tr > :first-child {
+    .combo-yl-grid .table tr > .combo-mobile-serial {
         display: none;
     }
 
@@ -179,7 +179,11 @@ CSS
                     'dataProvider' => $dataProvider,
                     'tableOptions' => ['class' => 'table table-striped table-bordered'],
                     'columns' => [
-                        ['class' => 'yii\grid\SerialColumn'],
+                        [
+                            'class' => 'yii\grid\SerialColumn',
+                            'headerOptions' => ['class' => 'combo-mobile-serial'],
+                            'contentOptions' => ['class' => 'combo-mobile-serial'],
+                        ],
                         ['attribute' => 'code', 'label' => '号码'],
                         [
                             'attribute' => 'current_miss',
