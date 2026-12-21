@@ -98,21 +98,7 @@ class TzSystemUsersService extends ClientsBaseService{
             'is_proxy_login'=>(int)$account->is_proxy_login,
             'is_proxy_bet'=>(int)$account->is_proxy_bet,
         ];
-        $attributes = [
-            'is_local_bet'=>$location,
-            'is_auto_bet'=>1,
-            'updated_at'=>time(),
-        ];
-        if($location === BetsBackend::BET_TYPE_LOCAL_API){
-            $attributes = array_merge($attributes, [
-                'is_auto_login'=>0,
-                'is_use_proxy'=>0,
-                'is_proxy_login'=>0,
-                'is_proxy_bet'=>0,
-            ]);
-        }else{
-            $attributes['is_auto_login'] = 1;
-        }
+        $attributes = self::getBetLocationAttributes($location);
 
         try {
             $account->setAttributes($attributes, false);
@@ -152,6 +138,30 @@ class TzSystemUsersService extends ClientsBaseService{
             'msg'=>$location === BetsBackend::BET_TYPE_LOCAL_API ? '已切换到本地电脑' : '已切换到云服务器',
             'data'=>$after,
         ];
+    }
+
+    /**
+     * Return the persisted flags for either supported betting location.
+     * Kept separate from ActiveRecord I/O so both switch directions can be regression-tested.
+     */
+    public static function getBetLocationAttributes(int $location, ?int $updatedAt = null): array
+    {
+        $attributes = [
+            'is_local_bet'=>$location,
+            'is_auto_bet'=>1,
+            'updated_at'=>$updatedAt ?? time(),
+        ];
+        if($location === BetsBackend::BET_TYPE_LOCAL_API){
+            return array_merge($attributes, [
+                'is_auto_login'=>0,
+                'is_use_proxy'=>0,
+                'is_proxy_login'=>0,
+                'is_proxy_bet'=>0,
+            ]);
+        }
+
+        $attributes['is_auto_login'] = 1;
+        return $attributes;
     }
 
     /**

@@ -2546,21 +2546,41 @@ class StaticService extends BaseService {
      */
     public static function getYlByCodes($codes, $lottery_type = DEFAULT_LOTTERY_TYPE, $tz_type = 18, $staticAll=0){
         $tzTypes = TzTypes::findOne(['type'=>$tz_type]);
+        if(empty($tzTypes)){
+            return ['status'=>422, 'msg'=>'不支持的投注类型'];
+        }
         $playway = $tzTypes->playway;
 
         $codeData = str_replace('@', ',', str_replace(',', '', implode('@', $codes)));
 
         $lastIndexId = SscDataService::getLastIndexId($lottery_type);
-        $dateNum = ($playway == 3) ? 7 : 3;
         $lastIndexId7 = SscDataService::getLastIndexId($lottery_type, 7);
         $dateNum = ($playway == 3) ? 20 : 10;
         $lastIndexId20 = SscDataService::getLastIndexId($lottery_type, $dateNum);
+        $lastIndexId30 = SscDataService::getLastIndexId($lottery_type, 30);
         if($staticAll){
             $lastIndexId20 = 0;
             ini_set('memory_limit', '10240M');
         }
+        $SscKjData = [];
+        $range = [];
+        $latestHitIndexId = null;
         switch ($playway){
             case 1: # 二字定
+                $positionWhere = self::buildPositionMatchWhere((array)$codes, 2);
+                if($positionWhere !== null){
+                    $baseWhere = ['AND', ['=', 'lottery_type', $lottery_type], $positionWhere];
+                    $latestHit = SscKjData::find()->select(['index_id'])
+                        ->where($baseWhere)->orderBy(['index_id'=>SORT_DESC])->limit(1)->asArray()->one();
+                    $latestHitIndexId = isset($latestHit['index_id']) ? (int)$latestHit['index_id'] : null;
+
+                    $query = SscKjData::find()->select(['id', 'index_id', 'qihao', 'code_4n_str'])
+                        ->where(array_merge($baseWhere, [['>=', 'index_id', $lastIndexId20]]));
+                    if(!$staticAll){
+                        $query->limit(20000);
+                    }
+                    $SscKjData = $query->asArray()->orderBy(['index_id'=>SORT_DESC])->all();
+                }
                 break;
             case 2: # 三字定
                 $oneCodes = explode(',', $codes[0]);
@@ -2628,6 +2648,8 @@ class StaticService extends BaseService {
         $maxMonthYlSet = [];
         $maxHit = 0; # 最大连中
         $maxHitSet = []; # 最大连中集合
+        $max_miss = 0;
+        $yl_str = '';
         if(count($SscKjData) > 2){
             $allKjData = [];
             foreach($SscKjData as $key=>$r){
@@ -2662,17 +2684,20 @@ class StaticService extends BaseService {
                 $allKjData[$r['index_id']] = $r;
             }
             //p(['range'=>$range]);
-            $max_miss = max($range);
-            $yl_str = implode('-', array_values($range));
+            $max_miss = $range ? max($range) : 0;
+            $yl_str = $range ? implode('-', array_values($range)) : '';
             # 最大遗漏期间计算 end
             //p([$field=>$num,$min_id, $SscKjData[1]->id,$max_range]);
         }
         $last_times = 0;
         if(count($SscKjData)>1){
             $last_times = $SscKjData[0]['index_id'] - $SscKjData[1]['index_id'] - 1;  // 上次遗漏次数
+            $last_time_miss_range = $SscKjData[1]['qihao'] .'-'. $SscKjData[0]['qihao'];
+        }else{
+            $last_time_miss_range = '';
         }
-        $last_time_miss_range = $SscKjData[1]['qihao'] .'-'. $SscKjData[0]['qihao'];
-        $current_times = $lastIndexId - $SscKjData[0]['index_id'];
+        $currentIndexId = $latestHitIndexId ?? (isset($SscKjData[0]['index_id']) ? (int)$SscKjData[0]['index_id'] : 0);
+        $current_times = max(0, $lastIndexId - $currentIndexId);
         if(empty($yl_str)) $yl_str = $last_times;
         if(empty($maxWeekYlSet)){
             $maxWeekYlSet = $maxMonthYlSet ? : [1];
@@ -2719,6 +2744,47 @@ class StaticService extends BaseService {
             //'yl_str' => trim($yl_str, '-'),
             'codeData' => $codeData,
         ];
+    }
+
+    /**
+     * Build a safe Yii condition for quick-select positional code patterns.
+     * Patterns use four comma-separated values and X for unselected positions,
+     * for example "1,2,X,X". Invalid patterns are ignored.
+     */
+    public static function buildPositionMatchWhere(array $codes, int $fixedPositionCount): ?array
+    {
+        if(!in_array($fixedPositionCount, [1, 2, 3, 4], true)){
+            return null;
+        }
+
+        $where = ['OR'];
+        foreach($codes as $code){
+            $positions = explode(',', strtoupper(trim((string)$code)));
+            if(count($positions) !== 4){
+                continue;
+            }
+
+            $patternWhere = ['AND'];
+            $fixedCount = 0;
+            $valid = true;
+            foreach($positions as $index=>$digit){
+                if($digit === 'X'){
+                    continue;
+                }
+                if(!preg_match('/^[0-9]$/', $digit)){
+                    $valid = false;
+                    break;
+                }
+                $patternWhere[] = ['=', 'code'.($index + 1), (int)$digit];
+                $fixedCount++;
+            }
+
+            if($valid && $fixedCount === $fixedPositionCount){
+                $where[] = $patternWhere;
+            }
+        }
+
+        return count($where) > 1 ? $where : null;
     }
 
     /**
@@ -3400,7 +3466,7 @@ $sql .= '
         $codes_hz = json_decode($model->hz_Arr, true);
         $codes = NumService::getCodesKuaiXuan($codes_hz, $code_type);
 
-        $datas = StaticService::getProfitsDatasByCodes($codes, $static_type, $lottery_type);
+        $datas = StaticService::getProfitsDatasByCodes($codes, $static_type, $lottery_type, (int)$model->playway);
         $rst['datas'] = $datas;
         $rst['code_desc'] = \backend\service\NumService::getDescByKuaixuan($codes_hz);
 
@@ -3414,7 +3480,10 @@ $sql .= '
      * @param int $lottery_type
      * @return array
      */
-    public static function getProfitsDatasByCodes($codes=[], $static_type=1, $lottery_type=DEFAULT_LOTTERY_TYPE){
+    public static function getProfitsDatasByCodes($codes=[], $static_type=1, $lottery_type=DEFAULT_LOTTERY_TYPE, $playway=null){
+        if(empty($codes)){
+            return [];
+        }
         if($static_type == 1){
             # 统计维度：月
             $groupBy = 'LEFT(date,7)';
@@ -3422,11 +3491,14 @@ $sql .= '
             $groupBy = 'LEFT(date,4)';
             # 统计维度：年
         }
+        $codeWhere = (int)$playway === 1
+            ? self::buildPositionMatchWhere($codes, 2)
+            : ['IN', 'code_4n_str', $codes];
+        if($codeWhere === null){
+            return [];
+        }
         $d = SscKjData::find()->select(['count'=>'count(id)', 'time'=>$groupBy])
-            ->where(['AND',
-                ['IN', 'code_4n_str', $codes],
-                ['=', 'lottery_type', $lottery_type],
-            ])
+            ->where(['AND', $codeWhere, ['=', 'lottery_type', $lottery_type]])
             ->groupBy([$groupBy])
             ->orderBy(['id'=>SORT_DESC])->asArray()->all();
         $keys1 = ArrayHelper::getColumn($d, 'time');
@@ -3449,8 +3521,8 @@ $sql .= '
             # 利润 = 中奖金额(中奖次数*赔率) - 投注金额(号码注数*投注金额*每个周期期数)
             $tmpData = [
                 'time' => $timer,
-                'profits' => $data1[$timer] * 995 - $counts * 0.1 * $qishu_per_section,
-                'zj_qishus' => $data1[$timer],
+                'profits' => (int)($data1[$timer] ?? 0) * 995 - $counts * 0.1 * $qishu_per_section,
+                'zj_qishus' => (int)($data1[$timer] ?? 0),
                 'all_qishus' => $qishu_per_section,
                 'counts' => $counts,
                 'qishus' => $qishu_per_section,
