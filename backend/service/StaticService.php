@@ -2797,6 +2797,9 @@ class StaticService extends BaseService {
    public static function getYlByCodes2($codes, $lottery_type = DEFAULT_LOTTERY_TYPE, $tz_type = 18){
        $yl = 0;
        $tzTypes = TzTypes::findOne(['type'=>$tz_type]);
+       if(empty($tzTypes)){
+           return ['status'=>422, 'msg'=>'不支持的投注类型'];
+       }
        $playway = $tzTypes->playway;
 
        $codeData = str_replace('@', ',', str_replace(',', '', implode('@', $codes)));
@@ -2807,8 +2810,22 @@ class StaticService extends BaseService {
        $lastIndexId30 = SscDataService::getLastIndexId($lottery_type, 30);
        $static_nums = 300;
        $min_index_id = $lastIndexId-$static_nums;
+       $allSscKjData = [];
+       $zjSscKjDatas = [];
        switch ($playway){
            case 1: # 二字定
+               $positionWhere = self::buildPositionMatchWhere((array)$codes, 2);
+               $where = ['AND', ['=', 'lottery_type', $lottery_type], ['>=', 'index_id', $lastIndexId30]];
+               $allSscKjData = SscKjData::find()
+                   ->select(['qihao', 'index_id', 'is_zj'=>'SUM(0)'])
+                   ->where($where)->orderBy('id DESC')->indexBy(['index_id'])
+                   ->groupBy(['index_id'])->asArray()->all();
+               if($positionWhere !== null){
+                   $zjSscKjDatas = SscKjData::find()
+                       ->select(['qihao', 'index_id', 'is_zj'=>'SUM(1-0)'])
+                       ->where($where)->andWhere($positionWhere)->orderBy('id DESC')
+                       ->indexBy(['index_id'])->groupBy(['index_id'])->asArray()->all();
+               }
                break;
            case 2: # 三字定
                break;
@@ -2852,8 +2869,9 @@ class StaticService extends BaseService {
        $maxMonthYl = 1; # 近一月最大遗漏
        $maxHit = 1; # 最大连中
        $maxYl = 1; # 最大遗漏
-       if(count($allSscKjData) > 2){
+       if(!empty($allSscKjData)){
            $yl_Arr = []; # 遗漏数据
+           $previousIndexId = null;
            $tmpMaxWeekYl = 0; # 周最大遗漏
            $tmpMaxWeekHit = 0; # 周最大连中
            $tmpMaxMonthYl = 0; # 月最大遗漏
@@ -2887,11 +2905,18 @@ class StaticService extends BaseService {
                        $tmpMaxMonthHit = 0;
                    }
                }
-               $len = $SscKjData[$key-1]['index_id'] - $index_id - 1;
-               $range[$SscKjData[$key-1]['index_id'].'_'. $index_id] = $len;
+               if($previousIndexId !== null){
+                   $len = $previousIndexId - (int)$index_id - 1;
+                   $range[$previousIndexId.'_'.(int)$index_id] = $len;
+               }
+               $previousIndexId = (int)$index_id;
            }
            $current_times = $yl_Arr[0];
            $yl_str = implode('-', $yl_Arr);
+       }else{
+           $yl_Arr = [];
+           $current_times = 0;
+           $yl_str = '';
        }
        $last_times = $yl_Arr[1]??1;  // 上次遗漏次数
        # 月最大连中

@@ -51,4 +51,12 @@ sameQuickQueryValue(true, strpos($locationView, 'BET_TYPE_LOCAL_API') !== false,
 sameQuickQueryValue(true, strpos($locationView, '正在切换…') !== false, 'mobile click must provide immediate switching feedback');
 sameQuickQueryValue(true, strpos($locationView, 'getElementsByTagName') !== false, 'switch feedback must use a legacy-browser-compatible DOM API');
 
+$staticSource = file_get_contents(dirname(__DIR__).'/backend/service/StaticService.php');
+$twoDigitMissMethodStart = strpos($staticSource, 'public static function getYlByCodes2(');
+$twoDigitMissMethodEnd = strpos($staticSource, 'public static function qihaoSpace(', $twoDigitMissMethodStart);
+$twoDigitMissMethod = substr($staticSource, $twoDigitMissMethodStart, $twoDigitMissMethodEnd - $twoDigitMissMethodStart);
+sameQuickQueryValue(true, strpos($twoDigitMissMethod, 'buildPositionMatchWhere((array)$codes, 2)') !== false, 'binary omission query must use two-digit positional matching');
+sameQuickQueryValue(true, strpos($twoDigitMissMethod, '$allSscKjData = [];') !== false, 'binary omission query must safely initialize empty draw data');
+sameQuickQueryValue(false, strpos($twoDigitMissMethod, '$SscKjData[$key-1]') !== false, 'binary omission query must not read an undefined previous row');
+
 echo "two_digit_quick_query_regression: OK (position matching, fail-closed empty input, both switch targets)\n";
