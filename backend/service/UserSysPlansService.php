@@ -531,6 +531,17 @@ class UserSysPlansService extends BaseService {
                     } catch (\InvalidArgumentException $exception) {
                         throw_info($exception->getMessage());
                     }
+                } elseif ((int)$filter_dynamic_type2['type'] === DynamicFilterService::RECENT_POSITION_PERMUTATIONS) {
+                    if ((int)$playway !== 3) {
+                        throw_info('按位置剔除最近期全倒仅支持四定');
+                    }
+                    try {
+                        $UserSysPlans['filter_dynamic_types2'][$k]['params'] = DynamicType2Service::normalizePermutationParams(
+                            (array)($filter_dynamic_type2['params'] ?? [])
+                        );
+                    } catch (\InvalidArgumentException $exception) {
+                        throw_info($exception->getMessage());
+                    }
                 } elseif ((int)$filter_dynamic_type2['type'] === DynamicFilterService::MATCH_HISTORICAL_POSITIONS) {
                     if ((int)$playway !== 3) {
                         throw_info('剔除前x位y期一致的直码仅支持四定');

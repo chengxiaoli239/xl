@@ -53,6 +53,94 @@ class DynamicType2Service extends BaseService {
         return $codes;
     }
 
+    public static function normalizePermutationParams(array $params): array
+    {
+        $x = is_scalar($params['x'] ?? null) ? trim((string)$params['x']) : '';
+        $y = is_scalar($params['y'] ?? null) ? trim((string)$params['y']) : '';
+        if (!preg_match('/^(?:[1-9][0-9]{0,3}|10000)$/D', $y)) {
+            throw new \InvalidArgumentException('全倒期数 y 请输入 1–10000 的整数。');
+        }
+        $groups = [];
+        foreach (explode(',', str_replace('，', ',', $x)) as $group) {
+            $group = trim($group);
+            if (!preg_match('/^[1-5]{1,4}$/D', $group) || count(array_unique(str_split($group))) !== strlen($group)) {
+                throw new \InvalidArgumentException('全倒位置 x 每组从 1–5 选 1–4 个不重复的位置，多组用逗号分隔，例如 2345,135，不能用顿号。');
+            }
+            $positions = str_split($group);
+            sort($positions);
+            $groups[implode('', $positions)] = $group;
+        }
+        return ['x' => implode(',', array_keys($groups)), 'y' => (int)$y];
+    }
+
+    public static function filterRecentPermutations(object $plan, array $params, array $codes, $currentQihao, $nextQihao): array
+    {
+        if ((int)$plan->playway !== 3 || !$currentQihao || !$codes) {
+            return [];
+        }
+        try {
+            $params = self::normalizePermutationParams($params);
+        } catch (\InvalidArgumentException $exception) {
+            NumCodeService::addBetDescRand($plan->id, $nextQihao, $exception->getMessage());
+            return [];
+        }
+        $groups = array_map('str_split', explode(',', $params['x']));
+        $draws = SscKjData::find()->select(['qihao', 'code1', 'code2', 'code3', 'code4', 'code5'])
+            ->where(['lottery_type' => (int)$plan->lottery_type])
+            ->andWhere(['<=', 'qihao', $currentQihao])->orderBy(['qihao' => SORT_DESC])
+            ->limit($params['y'])->asArray()->all();
+        if ((string)($draws[0]['qihao'] ?? '') !== (string)$currentQihao || count($draws) !== $params['y']) {
+            NumCodeService::addBetDescRand($plan->id, $nextQihao, '全倒过滤：当前期缺失或历史期数不足，跳过本期');
+            return [];
+        }
+
+        // 每期每组独立排序建索引，保留重复数字。候选只查对应长度的子集，不按期数重复扫描全库。
+        $excluded = [];
+        foreach ($draws as $draw) {
+            foreach ($groups as $positions) {
+                $digits = [];
+                foreach ($positions as $position) {
+                    $digit = (string)$draw['code'.$position];
+                    if (!preg_match('/^[0-9]$/D', $digit)) {
+                        NumCodeService::addBetDescRand($plan->id, $nextQihao, '全倒过滤：所选开奖位置缺失，跳过本期');
+                        return [];
+                    }
+                    $digits[] = $digit;
+                }
+                sort($digits);
+                $excluded[count($digits)][implode('', $digits)] = true;
+            }
+        }
+        $subsets = [
+            1 => [[0],[1],[2],[3]],
+            2 => [[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]],
+            3 => [[0,1,2],[0,1,3],[0,2,3],[1,2,3]],
+            4 => [[0,1,2,3]],
+        ];
+        $remaining = array_filter($codes, static function (string $code) use ($excluded, $subsets): bool {
+            $digits = str_split(str_replace(',', '', $code));
+            if (count($digits) !== 4) {
+                return false;
+            }
+            sort($digits);
+            foreach ($excluded as $length => $patterns) {
+                foreach ($subsets[$length] as $positions) {
+                    $key = '';
+                    foreach ($positions as $position) {
+                        $key .= $digits[$position];
+                    }
+                    if (isset($patterns[$key])) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        });
+        NumCodeService::addBetDescRand($plan->id, $nextQihao,
+            '剔除'.$params['x'].'位最近'.$params['y'].'期全倒，共剔除'.(count($codes) - count($remaining)).'组');
+        return $remaining;
+    }
+
     public static function normalizeHistoricalPositionParams(array $params): array
     {
         $positions = preg_split('/\s*[,，、]\s*/u', trim((string)($params['x'] ?? '')));

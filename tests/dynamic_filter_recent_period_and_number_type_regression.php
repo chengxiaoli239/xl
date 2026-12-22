@@ -223,7 +223,7 @@ new yii\console\Application([
 ]);
 $db->tablePrefix = 'lt_';
 $formModel = new yii\base\DynamicModel(['filter_dynamic_types2']);
-foreach ([[], [51], [52], [52, 51]] as $selected) {
+foreach ([[], [51], [52], [52, 51], [54], [54, 51]] as $selected) {
     $formModel->filter_dynamic_types2 = DynamicFilterService::getDynamicTypesForForm(
         array_map(static fn ($type) => ['type' => (string)$type, 'params' => []], $selected)
     );
@@ -252,6 +252,48 @@ $db->createCommand()->batchInsert('lt_num4_type', ['code', 'code_type'], array_m
 
 $type = DynamicFilterService::MATCH_HISTORICAL_POSITIONS;
 $plan = (object)['id' => 1, 'lottery_type' => 8, 'playway' => 3, 'hz_Arr' => '{}'];
+$db->createCommand('ALTER TABLE lt_ssc_kj_data ADD COLUMN code5 INTEGER DEFAULT 8')->execute();
+$reverse = static fn ($x, $y = 1) => ['type' => '54', 'params' => ['x' => $x, 'y' => $y]];
+if (!isset($types[54]) || $types[54]['playway'] !== [3]
+    || !DynamicFilterService::hasStrictEmptyResultFilter([$reverse('2345')])
+    || DynamicType2Service::normalizePermutationParams(['x' => '2345， 135,531', 'y' => '30']) !== ['x' => '2345,135', 'y' => 30]) {
+    throw new RuntimeException('全倒选项、中文逗号或位置去重不正确');
+}
+foreach ([['',1],['12345',1],['112',1],['0',1],['6',1],['12、45',1],['1,,3',1],['1',0],['1',10001],['1','1.5'],[[],1]] as [$x,$y]) {
+    try {
+        DynamicType2Service::normalizePermutationParams(compact('x', 'y'));
+        throw new RuntimeException('不应接受无效的全倒条件');
+    } catch (InvalidArgumentException $expected) {
+    }
+}
+// 当前期 34598，前一期 94598。按数字次数做独立穷举，验证位置不固定且不跨期拼接。
+foreach ([['2345',1,['4598']], ['135',1,['358']], ['15',1,['38']], ['5',1,['8']],
+    ['1234,2345',1,['3459','4598']], ['2345,135',1,['4598','358']], ['1234',2,['3459','9459']]] as [$x,$y,$patterns]) {
+    $actual = DynamicType2Service::filterRecentPermutations($plan, compact('x','y'), $allFourDigitCodes, '20261212002', '20261212003');
+    foreach ($allFourDigitCodes as $index => $code) {
+        $exclude = false;
+        foreach ($patterns as $pattern) {
+            $matches = true;
+            foreach (array_count_values(str_split($pattern)) as $digit => $count) {
+                $matches = $matches && substr_count($code, (string)$digit) >= $count;
+            }
+            $exclude = $exclude || $matches;
+        }
+        if (isset($actual[$index]) === $exclude) {
+            throw new RuntimeException('全倒匹配错误：'.$x.' / '.$code);
+        }
+    }
+}
+$db->createCommand('UPDATE lt_ssc_kj_data SET code5=0 WHERE id=2')->execute();
+if (array_values(DynamicType2Service::filterRecentPermutations($plan, ['x'=>'15','y'=>1], ['0,0,3,1','1230','0033','0034','3000','0000','3333'], '20261212002', '20261212003')) !== ['0000','3333']) {
+    throw new RuntimeException('含零的全倒未正确剔除');
+}
+$db->createCommand('UPDATE lt_ssc_kj_data SET code5=8 WHERE id=2')->execute();
+if (array_values(DynamicFilterService::getFilterDynamic2($plan, [$reverse('2345')])) !== array_values(array_diff($codes, ['9,4,5,8']))
+    || DynamicFilterService::getFilterDynamic2($plan, [$reverse('11')]) !== []
+    || DynamicFilterService::getFilterDynamic2($plan, [$reverse('235', 3)]) !== []) {
+    throw new RuntimeException('全倒应取第五位，配置异常时应仅返回空结果');
+}
 $pairFilter = [['type' => '52', 'params' => []]];
 if (($types[52]['playway'] ?? []) !== [3] || !DynamicFilterService::hasStrictEmptyResultFilter($pairFilter)
     || array_values(DynamicFilterService::getFilterDynamic2($plan, $pairFilter)) !== ['3,4,5,8','3,8,5,9','3,2,5,9','3,8,9,1','3,4,1,8']) {
@@ -340,6 +382,18 @@ if (in_array('3,4,5,8', $inverseCodes, true)
 if (BetService::getCodes(25, 1, json_encode($pairSettings), 1) !== '3,2,5,9@3,4,5,8@3,8,5,9') {
     throw new RuntimeException('四定快选应排除对数并保留其余号码');
 }
+$reverseSettings = $importSettings + ['filter_dynamic_types2' => [$reverse('35')]];
+if (BetService::getCodes(34, 1, json_encode($reverseSettings), 1) !== ''
+    || BetService::getCodes(25, 1, json_encode($reverseSettings), 1) !== '3,2,5,9@3,4,8,9@4,9,9,1'
+    || BetService::getCodes(34, 0, json_encode($reverseSettings), 1) !== '3,4,8,9@4,9,9,1@3,2,5,9') {
+    throw new RuntimeException('全倒必须过滤四定快选、导入和反买后的最终候选');
+}
+foreach ([[$reverse('35'), $pairFilter[0]], [$pairFilter[0], $reverse('35')]] as $filters) {
+    $settings = $importSettings + ['filter_dynamic_types2' => $filters];
+    if (BetService::getCodes(25, 1, json_encode($settings), 1) !== '3,2,5,9') {
+        throw new RuntimeException('对数和全倒组合只剔除现有候选，不能因顺序不同恢复号码');
+    }
+}
 $combinedSettings = $importSettings + ['filter_dynamic_types2' => $combined];
 $db->createCommand()->update('lt_user_sys_plans', ['hz_Arr' => json_encode($combinedSettings)], ['id' => 1])->execute();
 if (BetService::getCodes(34, 0, json_encode($combinedSettings), 1) !== '') {
@@ -352,6 +406,9 @@ if (BetService::getCodes(34, 1, json_encode($pairSettings), 1) !== '') {
 }
 $db->createCommand()->update('lt_import_plan_codes', ['codes' => '3,4,5,8'], ['id' => 1])->execute();
 $db->createCommand()->delete('lt_ssc_kj_data', ['lottery_type' => 8, 'qihao' => '20261212002'])->execute();
+if (BetService::getCodes(34, 0, json_encode($reverseSettings), 1) !== '') {
+    throw new RuntimeException('当前期缺失不得按更早期全倒或反买全量号码');
+}
 if (BetService::getCodes(34, 1, json_encode($pairSettings), 1) !== ''
     || BetService::getCodes(34, 0, json_encode($pairSettings), 1) !== '') {
     throw new RuntimeException('上期开奖记录缺失时必须阻止号码过滤失败后继续下注');

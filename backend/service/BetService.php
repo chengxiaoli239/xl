@@ -1213,7 +1213,15 @@ abstract class BetService extends BaseBetService {
             $filterDynamicTypes2 = array_filter($filterDynamicTypes2, static fn($filter) => (int)($filter['type'] ?? 0) !== DynamicFilterService::THREE_INDEFINITE_SINGLE_TRIGGER);
         }
         $excludePreviousPairs = false;
+        $permutationFilters = [];
         if(is_array($filterDynamicTypes2) && !empty($filterDynamicTypes2)){
+            // 全倒只剔除最终候选，不能在反买时将已排除的号码重新加入。
+            foreach ($filterDynamicTypes2 as $key => $filter) {
+                if ((int)($filter['type'] ?? 0) === DynamicFilterService::RECENT_POSITION_PERMUTATIONS) {
+                    $permutationFilters[] = (array)($filter['params'] ?? []);
+                    unset($filterDynamicTypes2[$key]);
+                }
+            }
             // 对数直接过滤最终候选，单选时无需加载整个号码库，反买也不会重新加入排除项。
             if ((int)$playway === 3 && in_array(DynamicFilterService::EXCLUDE_PREVIOUS_PAIRS, array_column($filterDynamicTypes2, 'type'))) {
                 $excludePreviousPairs = true;
@@ -1223,14 +1231,14 @@ abstract class BetService extends BaseBetService {
             }
             if ($filterDynamicTypes2) {
                 $filter_dynamic_codes2 = DynamicFilterService::getFilterDynamic2($plan, $filterDynamicTypes2);
-                if($excludePreviousPairs || !empty($filter_dynamic_codes2) || DynamicFilterService::hasStrictEmptyResultFilter($filterDynamicTypes2)){
+                if($excludePreviousPairs || $permutationFilters || !empty($filter_dynamic_codes2) || DynamicFilterService::hasStrictEmptyResultFilter($filterDynamicTypes2)){
                     $codesArr = array_intersect($codesArr, $filter_dynamic_codes2);
                 }
             }
         }
 
         $codesArr = is_array($codesArr) ? $codesArr : [];
-        if ($excludePreviousPairs && (!$codesArr || empty($plan))) {
+        if (($excludePreviousPairs || $permutationFilters) && (!$codesArr || empty($plan))) {
             return '';
         }
         $before_count=count($codesArr);
@@ -1238,9 +1246,14 @@ abstract class BetService extends BaseBetService {
         if($buy_type==0 && !in_array($tz_type, [22])){ # 22 四定单双
             $codesArr = self::getInverseCodes($codesArr, $code_type);
         }
-        if ($excludePreviousPairs) {
+        if ($excludePreviousPairs || $permutationFilters) {
             [$currentQihao, $nextQihao] = QihaoService::getKjQiHao((int)$plan->lottery_type);
-            $codesArr = \backend\service\numbers\DynamicType2Service::filterPreviousPairs($plan, $codesArr, $currentQihao, $nextQihao);
+            if ($excludePreviousPairs) {
+                $codesArr = \backend\service\numbers\DynamicType2Service::filterPreviousPairs($plan, $codesArr, $currentQihao, $nextQihao);
+            }
+            foreach ($permutationFilters as $params) {
+                $codesArr = \backend\service\numbers\DynamicType2Service::filterRecentPermutations($plan, $params, $codesArr, $currentQihao, $nextQihao);
+            }
         }
 
         //p(['buy_type'=>$buy_type, 'before_count'=>$before_count, 'after_count'=>count($codesArr), 'codesArr'=>$codesArr]);

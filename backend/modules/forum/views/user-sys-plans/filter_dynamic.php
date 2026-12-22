@@ -84,7 +84,8 @@ $dynamics = array_column(DynamicFilterService::DYNAMIC_FILTER_TYPES, null, 'type
         <div id="filterDynamic2Content" style="display: none;">
             <label>动态过滤2（1234分别代表：千百十个）：</label>
             <?php foreach ($filter_dynamic_types2 as $key=>$value): ?>
-                <?php $definition = $dynamics[$value['type']]; ?>
+                <?php $definition = $dynamics[$value['type']];
+                $isPermutation = $definition['type'] === DynamicFilterService::RECENT_POSITION_PERMUTATIONS; ?>
                 <?php if (empty($definition['playway']) || in_array($playway, $definition['playway'])): ?>
                     <div class="dynamic-filter-option">
                         <div style="margin-right: 2px;padding-top: 3px">
@@ -99,6 +100,9 @@ $dynamics = array_column(DynamicFilterService::DYNAMIC_FILTER_TYPES, null, 'type
                         </div>
                         <input type="hidden" name="UserSysPlans[filter_dynamic_types2][<?= $key ?>][label]" value="<?= Html::encode($definition['label']) ?>">
                         <?php foreach ($definition['params'] as $param => $default): ?>
+                            <?php if ($isPermutation): ?>
+                                <label style="margin:0" for="input_<?= (int)$key ?>_<?= $param ?>"><?= $param === 'x' ? '位置 x' : '期数 y' ?></label>
+                            <?php endif; ?>
                             <?= Html::textInput("UserSysPlans[filter_dynamic_types2][$key][params][$param]", $value['params'][$param] ?? $default, [
                                 'id' => 'input_'.$key.'_'.$param,
                                 'placeholder' => $param,
@@ -106,13 +110,16 @@ $dynamics = array_column(DynamicFilterService::DYNAMIC_FILTER_TYPES, null, 'type
                                 'data-filter-type' => (int)$definition['type'],
                                 'data-filter-param' => $param,
                                 'data-playway' => (int)$playway,
-                                'style' => in_array($definition['type'], [30, DynamicFilterService::MATCH_HISTORICAL_POSITIONS], true) && $param === 'x'
-                                    ? 'width: 15ch; max-width: 100%' : 'width: 40px',
+                                'style' => ($isPermutation || in_array($definition['type'], [30, DynamicFilterService::MATCH_HISTORICAL_POSITIONS], true)) && $param === 'x'
+                                    ? 'width: 15ch; max-width: 100%' : ($isPermutation ? 'width: 7ch' : 'width: 40px'),
                             ]) ?>
                             <?php if ((int)$definition['type'] === 30 && $param === 'x'): ?>
                                 <span class="filter-position-error" aria-live="polite" style="display:none;color:#b42318;width:100%"></span>
                             <?php endif; ?>
                         <?php endforeach; ?>
+                        <?php if ($isPermutation): ?>
+                            <span class="permutation-error" aria-live="polite" style="display:none;color:#b42318;width:100%"></span>
+                        <?php endif; ?>
                         <?php if (empty($definition['params'])): ?>
                             <input type="hidden" name="UserSysPlans[filter_dynamic_types2][<?= $key ?>][params][__empty]" value="">
                         <?php endif; ?>
@@ -273,6 +280,31 @@ $(function () {
             $('#modalImage').hide();
         }
         modal.modal('show');
+    });
+
+    $('#filterDynamic2Content [data-filter-type="<?= DynamicFilterService::RECENT_POSITION_PERMUTATIONS ?>"][data-filter-param="x"]').each(function () {
+        var x = $(this);
+        var option = x.closest('.dynamic-filter-option');
+        var y = option.find('[data-filter-param="y"]');
+        var checkbox = option.find('input[type="checkbox"]');
+        function validatePermutation() {
+            var positions = x.val().replace(/，/g, ',');
+            if (positions !== x.val()) {
+                x.val(positions);
+            }
+            var enabled = checkbox.is(':checked');
+            var valid = positions.split(',').every(function (group) {
+                group = group.trim();
+                return /^[1-5]{1,4}$/.test(group) && !/(.).*\1/.test(group);
+            });
+            var xError = enabled && !valid ? '位置从 1–5 中选 1–4 个，不可重复。多组用逗号分隔，不能用顿号。' : '';
+            var yError = enabled && !/^(?:[1-9][0-9]{0,3}|10000)$/.test(y.val().trim()) ? '期数请输入 1–10000 的整数。' : '';
+            x[0].setCustomValidity(xError);
+            y[0].setCustomValidity(yError);
+            option.find('.permutation-error').text(xError || yError).toggle(!!(xError || yError));
+        }
+        option.on('input change', 'input', validatePermutation);
+        validatePermutation();
     });
 
     function validateRecentPositionInput(input) {
