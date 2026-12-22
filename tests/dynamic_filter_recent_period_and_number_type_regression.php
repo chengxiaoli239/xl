@@ -230,7 +230,7 @@ foreach ([[], [51], [52], [52, 51], [54], [54, 51]] as $selected) {
     foreach (DynamicFilterService::DYNAMIC_FILTER_TYPES as $index => $definition) {
         $html = yii\helpers\Html::activeCheckbox($formModel, "filter_dynamic_types2[$index][type]",
             ['value' => $definition['type'], 'label' => false]);
-        if (str_contains($html, ' checked') !== in_array($definition['type'], $selected, true)) {
+        if ((strpos($html, ' checked') !== false) !== in_array($definition['type'], $selected, true)) {
             throw new RuntimeException('新建和编辑计划只能勾选已保存的动态过滤项');
         }
     }
@@ -284,7 +284,13 @@ foreach ([['2345',1,['4598']], ['135',1,['358']], ['15',1,['38']], ['5',1,['8']]
         }
     }
 }
-$db->createCommand('UPDATE lt_ssc_kj_data SET code5=0 WHERE id=2')->execute();
+$db->createCommand('UPDATE lt_ssc_kj_data SET code1=4, code2=5, code3=9, code4=3, code5=6 WHERE id=2')->execute();
+$frontFour = ['4,5,9,3', '5,9,3,6', '6,3,9,5', '6,9,5,0'];
+if (array_values(DynamicType2Service::filterRecentPermutations($plan, ['x'=>'2345','y'=>1], $frontFour, '20261212002', '20261212003')) !== ['4,5,9,3', '6,9,5,0']
+    || array_values(DynamicType2Service::filterRecentPermutations($plan, ['x'=>'235','y'=>1], $frontFour, '20261212002', '20261212003')) !== ['4,5,9,3']) {
+    throw new RuntimeException('开奖来源可以用第5位，最终候选必须保持前四位的原始格式和顺序');
+}
+$db->createCommand('UPDATE lt_ssc_kj_data SET code1=3, code2=4, code3=5, code4=9, code5=0 WHERE id=2')->execute();
 if (array_values(DynamicType2Service::filterRecentPermutations($plan, ['x'=>'15','y'=>1], ['0,0,3,1','1230','0033','0034','3000','0000','3333'], '20261212002', '20261212003')) !== ['0000','3333']) {
     throw new RuntimeException('含零的全倒未正确剔除');
 }

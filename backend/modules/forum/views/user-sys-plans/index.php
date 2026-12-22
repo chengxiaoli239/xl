@@ -427,16 +427,15 @@ $columns = array_merge(
 .user-sys-plans-index .plan-action-groups {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px 20px;
     flex: 1 1 540px;
-}
-.user-sys-plans-index .plan-action-group {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+    min-width: 0;
     align-items: center;
+    margin: -4px;
 }
-.user-sys-plans-index .plan-action-group .btn,
+.user-sys-plans-index .plan-action-groups > .btn {
+    margin: 4px;
+}
+.user-sys-plans-index .plan-action-groups > .btn,
 .user-sys-plans-index .plan-delete-button {
     min-height: 34px;
     min-width: 0;
@@ -445,36 +444,22 @@ $columns = array_merge(
     width: auto;
     flex: 0 0 auto;
 }
-.user-sys-plans-index .plan-action-group--danger {
-    border-left: 1px solid #ddd;
-    padding-left: 16px;
-}
 @media (max-width: 767px) {
     .user-sys-plans-index .operation-row {
         gap: 10px;
     }
     .user-sys-plans-index .plan-action-groups {
         flex-basis: 100%;
-        width: 100%;
-        gap: 8px;
+        margin: -3px -2px;
     }
-    .user-sys-plans-index .plan-action-group {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        width: auto;
-    }
-    .user-sys-plans-index .plan-action-group .btn {
-        width: auto;
+    .user-sys-plans-index .plan-action-groups > .btn {
+        margin: 3px 2px;
         min-height: 34px;
-        padding: 5px 4px;
+        padding: 5px 2px;
         font-size: 12px;
     }
-    .user-sys-plans-index .plan-action-group--danger {
-        border-top: 1px solid #eee;
-        border-left: 0;
-        padding-top: 8px;
-        padding-left: 0;
+    .user-sys-plans-index .plan-action-detail {
+        display: none;
     }
     .user-sys-plans-index .operation-row > .pull-right {
         float: none !important;
@@ -627,28 +612,23 @@ CSS
                 <div class="alert alert-warning" style="margin-bottom:15px;padding:8px 12px;">利润统计分组：请先在上方搜索条件中选择<b>账号名称</b>并搜索后，再使用分组功能。</div>
                 <?php endif; ?>
                 <div class="operation-row" style="margin-bottom: 15px;">
-                    <div class="plan-action-groups">
-                      <div class="plan-action-group" role="group" aria-label="计划启停与复制">
+                    <div class="plan-action-groups" role="group" aria-label="计划批量操作">
                         <?= Html::button("批量开启", ['class' => 'btn btn-success btn-xs', 'id' => 'batchOpen']) ?>
                         <?= Html::button("批量关闭", ['class' => 'btn btn-default btn-xs', 'id' => 'batchClose']) ?>
                         <?php if ($isSuperAdmin): ?>
                             <?= Html::button('批量复制', ['class' => 'btn btn-primary btn-xs', 'id' => 'batchPlanCopy']) ?>
                         <?php endif; ?>
-                      </div>
-                      <div class="plan-action-group" role="group" aria-label="计划模式与类型">
                         <?= Html::button("批量真实", ['class' => 'btn btn-success btn-xs', 'id' => 'batchTrue']) ?>
                         <?= Html::button("批量模拟", ['class' => 'btn btn-default btn-xs', 'id' => 'batchSimulate']) ?>
                         <?= Html::button("批量正", ['class' => 'btn btn-success btn-xs', 'id' => 'batchForward']) ?>
                         <?= Html::button("批量反", ['class' => 'btn btn-danger btn-xs', 'id' => 'batchReverse']) ?>
                         <?= Html::button("批量修改类型", ['class' => 'btn btn-primary btn-xs', 'id' => 'batchUpdatePlanType']) ?>
-                        <?= Html::button("加入利润统计分组", array_merge([
+                        <?= Html::button('<span class="plan-action-detail">加入</span>利润<span class="plan-action-detail">统计</span>分组', array_merge([
+                            'aria-label' => '加入利润统计分组', 'title' => '加入利润统计分组',
                             'class' => 'btn btn-info btn-xs',
                             'id' => 'profitStatAssignOpen',
                         ], !$canUseProfitStatGroups ? ['disabled' => true] : [])) ?>
-                      </div>
-                      <div class="plan-action-group plan-action-group--danger" role="group" aria-label="删除计划">
                         <?= Html::button("批量删除", ['class' => 'btn btn-danger btn-xs', 'id' => 'batchDelete']) ?>
-                      </div>
                     </div>
                     <div class="pull-right">
                         <?= Html::a($tipTxt, 'javascript:;', ['class' => 'btn red-text']) ?>
