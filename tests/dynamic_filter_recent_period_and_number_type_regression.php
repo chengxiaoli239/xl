@@ -389,6 +389,13 @@ if (BetService::getCodes(25, 1, json_encode($pairSettings), 1) !== '3,2,5,9@3,4,
     throw new RuntimeException('四定快选应排除对数并保留其余号码');
 }
 $reverseSettings = $importSettings + ['filter_dynamic_types2' => [$reverse('35')]];
+if (!BetService::skipPermutationTask(json_encode($reverseSettings), '')
+    || !BetService::skipPermutationTask($reverseSettings + ['bet_op_to_wp'=>'2'], '3,4,5,8')
+    || BetService::skipPermutationTask($reverseSettings + ['bet_op_to_wp'=>1], '0,0,0,0')
+    || BetService::skipPermutationTask($pairSettings + ['bet_op_to_wp'=>2], '')
+    || BetService::skipPermutationTask('not-json', '')) {
+    throw new RuntimeException('只对全倒计划阻止空号码或下游盘口再次取补集');
+}
 if (BetService::getCodes(34, 1, json_encode($reverseSettings), 1) !== ''
     || BetService::getCodes(25, 1, json_encode($reverseSettings), 1) !== '3,2,5,9@3,4,8,9@4,9,9,1'
     || BetService::getCodes(34, 0, json_encode($reverseSettings), 1) !== '3,4,8,9@4,9,9,1@3,2,5,9') {

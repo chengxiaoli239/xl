@@ -165,6 +165,26 @@ abstract class BetService extends BaseBetService {
         return $codes;
     }
 
+    public static function usesRecentPermutations($settings): bool
+    {
+        $hz = is_array($settings) ? $settings : json_decode((string)$settings, true);
+        foreach ((array)($hz['filter_dynamic_types2'] ?? []) as $filter) {
+            if ((int)($filter['type'] ?? 0) === DynamicFilterService::RECENT_POSITION_PERMUTATIONS) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // 盘口反向会在下游再次取补集，不能让全倒剔除的号码重新进入任务。
+    public static function skipPermutationTask($settings, $codes): bool
+    {
+        $hz = is_array($settings) ? $settings : json_decode((string)$settings, true);
+        return is_array($hz) && (!self::hasValidBetCodes($codes)
+            || (int)($hz['bet_op_to_wp'] ?? 0) === UserSysPlans::BET_DIRECT_F)
+            && self::usesRecentPermutations($hz);
+    }
+
     /**
      * @desc 投注号码是否有效，避免基础号码表或筛选异常时写入空投注记录
      */
@@ -1545,6 +1565,9 @@ abstract class BetService extends BaseBetService {
            }
            # 4、投注号码 codes
            $codes = self::getCodes($plan->tz_type, $plan->buy_type, $plan->hz_Arr, $planId);
+           if (self::skipPermutationTask($plan->hz_Arr, $codes)) {
+               return ['status'=>300, 'msg'=>'全倒过滤后无候选号码或打盘口方向为反，本期跳过'];
+           }
            //p([$plan->tz_type, $plan->buy_type, $plan->sel_same, $plan->hz_Arr, count(explode('@', $codes))]);
 
            $isAuto == 0 && BetService::beforeBetNow($plan->account, $tz_system_id, $plan->lottery_type, $qihao, $plan->id, $plan->uid); # 手动下注时，先删除缓存
@@ -2483,6 +2506,9 @@ abstract class BetService extends BaseBetService {
             $TzSystemsUsers = $TzSystemsUsersData[$plan->uid]??[];
             # 4、投注号码 codes
             $codes = $precomputedCodes ?? BetService::getCodesByPlan($plan);
+            if (self::skipPermutationTask($plan->hz_Arr, $codes)) {
+                return ['status'=>200, 'skipped'=>true, 'msg'=>'全倒过滤后无候选号码或打盘口方向为反，本期跳过'];
+            }
             if (\backend\service\plans\ThreeIndefiniteTriggerRuntime::enabled($plan)) {
                 $filtered = \backend\service\plans\ThreeIndefiniteTriggerRuntime::filter($plan, explode('@', $codes), (string)$qiHao);
                 if (!$filtered) {

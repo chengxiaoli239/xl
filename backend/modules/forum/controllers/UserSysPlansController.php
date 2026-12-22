@@ -677,6 +677,10 @@ class UserSysPlansController extends BaseController
             $newSingles = $post['newSingles'];
 
             foreach (UserSysPlans::find()->select(['id', 'hz_Arr'])->where(['id' => $ids])->each() as $selected) {
+                if ((int)($post['betOpToWp'] ?? 0) === UserSysPlans::BET_DIRECT_F
+                    && \backend\service\BetService::usesRecentPermutations($selected->hz_Arr)) {
+                    return ['status' => 300, 'message' => '包含全倒过滤计划，不能将打盘口方向改为反'];
+                }
                 if (\backend\service\plans\ThreeIndefiniteTriggerRuntime::enabled($selected)) {
                     return ['status' => 300, 'message' => '包含三不定合单期入选计划，请单独编辑该计划的类型和梯度'];
                 }

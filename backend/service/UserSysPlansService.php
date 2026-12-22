@@ -538,6 +538,9 @@ class UserSysPlansService extends BaseService {
                     if ((int)$playway !== 3) {
                         throw_info('按位置剔除最近期全倒仅支持四定');
                     }
+                    if ((int)($tmpFilter['bet_op_to_wp'] ?? 0) === UserSysPlans::BET_DIRECT_F) {
+                        throw_info('全倒过滤不支持打盘口方向为反，请选择正');
+                    }
                     try {
                         $UserSysPlans['filter_dynamic_types2'][$k]['params'] = DynamicType2Service::normalizePermutationParams(
                             (array)($filter_dynamic_type2['params'] ?? [])
