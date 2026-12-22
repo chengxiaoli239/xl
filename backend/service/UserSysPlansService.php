@@ -532,6 +532,9 @@ class UserSysPlansService extends BaseService {
                         throw_info($exception->getMessage());
                     }
                 } elseif ((int)$filter_dynamic_type2['type'] === DynamicFilterService::RECENT_POSITION_PERMUTATIONS) {
+                    if (!in_array(DynamicFilterService::RECENT_POSITION_PERMUTATIONS, array_column(DynamicFilterService::DYNAMIC_FILTER_TYPES, 'type'), true)) {
+                        throw_info('按位置剔除最近期全倒尚未开放，请稍后刷新');
+                    }
                     if ((int)$playway !== 3) {
                         throw_info('按位置剔除最近期全倒仅支持四定');
                     }
