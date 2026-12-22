@@ -424,24 +424,27 @@ $leftColumn = NumberMonitorService::createFile(125, 8, 'existing-left.txt', arra
 $rightColumn = NumberMonitorService::createFile(125, 8, 'existing-right.txt', array_fill(0, 13, $folderScheme));
 NumberMonitorService::setFileStatus(125, $leftColumn['id'], false);
 $folderTargets = [];
-for ($number = 1; $number <= 4; $number++) {
+for ($number = 1; $number <= 20; $number++) {
     $folderScheme['title'] = 'file-' . $number;
-    $folderTargets[] = NumberMonitorService::createFile(125, 8, 'folder-name', [$folderScheme], true)['id'];
+    $folderTargets[] = NumberMonitorService::createFile(125, 8, 'folder-name', [$folderScheme], true,
+        [], 'folder-a', 'source-' . $number)['id'];
 }
-checkMonitor($folderTargets[0] === $leftColumn['id']
-    && $folderTargets[1] === $rightColumn['id']
-    && $folderTargets[2] === $rightColumn['id']
-    && $folderTargets[3] !== $rightColumn['id'], 'folder import did not fill partial columns left to right');
+checkMonitor(count(array_unique($folderTargets)) === 1 && $folderTargets[0] !== $leftColumn['id']
+    && $folderTargets[0] !== $rightColumn['id'], 'folder import touched earlier partial columns');
 $folderFiles = NumberMonitorFile::find()->where(['uid' => 125])->orderBy(['id' => SORT_ASC])->all();
-checkMonitor(array_map(function ($file) { return (int)$file->scheme_count; }, $folderFiles) === [15, 15, 1]
+checkMonitor(array_map(function ($file) { return (int)$file->scheme_count; }, $folderFiles) === [14, 13, 20]
     && (int)$folderFiles[0]->status === 0 && $folderFiles[2]->name === 'folder-name',
     'folder column counts or paused status changed');
 checkMonitor((string)NumberMonitorScheme::find()->select('title')
-    ->where(['file_id' => $folderTargets[3]])->scalar() === 'file-4', 'folder file title was not retained');
-$multiFile = NumberMonitorService::createFile(125, 8, 'folder-name', [$folderScheme, $folderScheme], true);
-checkMonitor($multiFile['scheme_count'] === 2 && $multiFile['id'] === $folderTargets[3]
-    && (int)NumberMonitorFile::findOne($folderTargets[3])->scheme_count === 3,
-    'multiple schemes in one folder file were not imported');
+    ->where(['file_id' => $folderTargets[0], 'line_no' => 4])->scalar() === 'file-4', 'folder file title was not retained');
+$retry = NumberMonitorService::createFile(125, 8, 'folder-name', [$folderScheme], true, [], 'folder-a', 'source-20');
+checkMonitor(!empty($retry['already_imported']) && $retry['id'] === $folderTargets[0], 'retry duplicated a scheme');
+for ($number = 1; $number <= 20; $number++) {
+    $second = NumberMonitorService::createFile(125, 8, 'folder-name', [$folderScheme], true,
+        [], 'folder-b', 'source-' . $number);
+}
+checkMonitor($second['id'] !== $folderTargets[0] && (int)NumberMonitorFile::findOne($folderTargets[0])->scheme_count === 20
+    && (int)NumberMonitorFile::findOne($second['id'])->scheme_count === 20, 'two 20-file folders must remain 20 + 20');
 $deletedSchemeId = (int)NumberMonitorScheme::find()->select('id')
     ->where(['file_id' => $leftColumn['id'], 'line_no' => 5])->scalar();
 try {
@@ -450,16 +453,16 @@ try {
 } catch (InvalidArgumentException $expected) {
 }
 NumberMonitorService::deleteScheme(125, $deletedSchemeId);
-checkMonitor((int)NumberMonitorFile::findOne($leftColumn['id'])->scheme_count === 14
-    && (int)NumberMonitorScheme::find()->where(['file_id' => $leftColumn['id']])->max('line_no') === 14
+checkMonitor((int)NumberMonitorFile::findOne($leftColumn['id'])->scheme_count === 13
+    && (int)NumberMonitorScheme::find()->where(['file_id' => $leftColumn['id']])->max('line_no') === 13
     && (int)NumberMonitorPattern::find()->where(['scheme_id' => $deletedSchemeId])->count() === 0,
     'single scheme deletion left an incorrect column count or patterns');
 $crossColumn = NumberMonitorService::createFile(125, 8, 'another-folder', array_fill(0, 3, $folderScheme), true);
-checkMonitor($crossColumn['id'] === $folderTargets[3]
+checkMonitor($crossColumn['id'] !== $second['id']
     && array_map(function ($file) { return (int)$file->scheme_count; },
-        NumberMonitorFile::find()->where(['uid' => 125])->orderBy(['id' => SORT_ASC])->all()) === [15, 15, 5],
-    'one folder file did not fill existing columns from left to right');
-foreach ($folderFiles as $file) {
+        NumberMonitorFile::find()->where(['uid' => 125])->orderBy(['id' => SORT_ASC])->all()) === [13, 13, 20, 20, 3],
+    'an upload without a batch token reused a previous column');
+foreach (NumberMonitorFile::find()->where(['uid' => 125])->all() as $file) {
     NumberMonitorService::deleteFile(125, (int)$file->id);
 }
 $oldFile = NumberMonitorService::createFile(126, 8, 'old.txt', array_fill(0, 15, $folderScheme));
@@ -472,6 +475,10 @@ for ($number = 1; $number <= 26; $number++) {
 checkMonitor(count(array_unique($folderIds)) === 2
     && count(array_unique(array_slice($folderIds, 0, 25))) === 1
     && $folderIds[25] !== $folderIds[24], 'folder with more than 25 files did not start a second column');
+$multiFile = NumberMonitorService::createFile(126, 8, 'folder', array_fill(0, 14, $folderScheme), true,
+    [], 'new-folder', 'multi');
+checkMonitor($multiFile['id'] === $folderIds[25] && (int)NumberMonitorFile::findOne($folderIds[0])->scheme_count === 25
+    && (int)NumberMonitorFile::findOne($folderIds[25])->scheme_count === 15, '40 schemes must split into 25 + 15');
 checkMonitor($oldIds === NumberMonitorScheme::find()->select('id')->where(['file_id' => $oldFile['id']])
     ->orderBy('line_no')->column(), 'old 15-scheme column changed');
 foreach (NumberMonitorFile::find()->where(['uid' => 126])->all() as $file) {

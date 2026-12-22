@@ -414,8 +414,7 @@ class NumberMonitorService
             };
             $file = null;
             $activeAdded = 0;
-            // Legacy columns have no capacity flag. Only the batch that started a column
-            // may extend it past 15. Older partial columns still fill left to right to 15.
+            // 目录按批次分列，只续写本次上传创建的列，不补齐之前的目录或单文件。
             $batchColumns = NumberMonitorScheme::find()->select('file_id')->where([
                 'uid' => $uid, 'lottery_type' => $lotteryType, 'batch_token' => $batchToken, 'line_no' => 1,
             ]);
@@ -424,7 +423,7 @@ class NumberMonitorService
                     $file = NumberMonitorFile::find()
                         ->where(['uid' => $uid, 'lottery_type' => $lotteryType])
                         ->andWhere(['<', 'scheme_count', NumberSchemeParser::MAX_SCHEMES_PER_FILE])
-                        ->andWhere(['or', ['<>', 'scheme_count', 15], ['in', 'id', $batchColumns]])
+                        ->andWhere(['in', 'id', $batchColumns])
                         ->orderBy(['id' => SORT_ASC])->one();
                 }
                 if (!$file) {
