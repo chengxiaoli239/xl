@@ -442,6 +442,8 @@ $columns = array_merge(
     min-width: 0;
     padding: 6px 9px;
     white-space: nowrap;
+    width: auto;
+    flex: 0 0 auto;
 }
 .user-sys-plans-index .plan-action-group--danger {
     border-left: 1px solid #ddd;
@@ -457,17 +459,15 @@ $columns = array_merge(
         gap: 8px;
     }
     .user-sys-plans-index .plan-action-group {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        display: flex;
+        flex-wrap: wrap;
         gap: 6px;
-        width: 100%;
+        width: auto;
     }
     .user-sys-plans-index .plan-action-group .btn {
-        width: 100%;
+        width: auto;
         min-height: 34px;
         padding: 5px 4px;
-        overflow: hidden;
-        text-overflow: ellipsis;
         font-size: 12px;
     }
     .user-sys-plans-index .plan-action-group--danger {
@@ -475,9 +475,6 @@ $columns = array_merge(
         border-left: 0;
         padding-top: 8px;
         padding-left: 0;
-    }
-    .user-sys-plans-index .plan-action-group--danger .btn {
-        grid-column: span 1;
     }
     .user-sys-plans-index .operation-row > .pull-right {
         float: none !important;
