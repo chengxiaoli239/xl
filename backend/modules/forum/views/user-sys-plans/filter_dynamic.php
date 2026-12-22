@@ -99,6 +99,13 @@ $dynamics = array_column(DynamicFilterService::DYNAMIC_FILTER_TYPES, null, 'type
                             ])->label(false) ?>
                         </div>
                         <input type="hidden" name="UserSysPlans[filter_dynamic_types2][<?= $key ?>][label]" value="<?= Html::encode($definition['label']) ?>">
+                        <?php if ($isPermutation): ?>
+                            <?= Html::dropDownList("UserSysPlans[filter_dynamic_types2][$key][params][mode]",
+                                $value['params']['mode'] ?? 'exclude', ['exclude' => '过滤', 'include' => '取'], [
+                                    'aria-label' => '全倒筛选方式',
+                                    'style' => 'width:auto;min-width:58px;height:26px',
+                                ]) ?>
+                        <?php endif; ?>
                         <?php foreach ($definition['params'] as $param => $default): ?>
                             <?= Html::textInput("UserSysPlans[filter_dynamic_types2][$key][params][$param]", $value['params'][$param] ?? $default, [
                                 'id' => 'input_'.$key.'_'.$param,

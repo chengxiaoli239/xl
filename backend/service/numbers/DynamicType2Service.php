@@ -55,6 +55,11 @@ class DynamicType2Service extends BaseService {
 
     public static function normalizePermutationParams(array $params): array
     {
+        // 旧计划未保存筛选方式，沿用原来的过滤逻辑。
+        $mode = array_key_exists('mode', $params) ? $params['mode'] : 'exclude';
+        if (!in_array($mode, ['include', 'exclude'], true)) {
+            throw new \InvalidArgumentException('全倒筛选方式请选择「取」或「过滤」。');
+        }
         $x = is_scalar($params['x'] ?? null) ? trim((string)$params['x']) : '';
         $y = is_scalar($params['y'] ?? null) ? trim((string)$params['y']) : '';
         if (!preg_match('/^(?:[1-9][0-9]{0,3}|10000)$/D', $y)) {
@@ -70,7 +75,7 @@ class DynamicType2Service extends BaseService {
             sort($positions);
             $groups[implode('', $positions)] = $group;
         }
-        return ['x' => implode(',', array_keys($groups)), 'y' => (int)$y];
+        return ['x' => implode(',', array_keys($groups)), 'y' => (int)$y, 'mode' => $mode];
     }
 
     public static function filterRecentPermutations(object $plan, array $params, array $codes, $currentQihao, $nextQihao): array
@@ -95,7 +100,8 @@ class DynamicType2Service extends BaseService {
         }
 
         // 每期每组独立排序建索引，保留重复数字。候选只查对应长度的子集，不按期数重复扫描全库。
-        $excluded = [];
+        $include = $params['mode'] === 'include';
+        $patternsByLength = [];
         foreach ($draws as $draw) {
             foreach ($groups as $positions) {
                 $digits = [];
@@ -108,7 +114,7 @@ class DynamicType2Service extends BaseService {
                     $digits[] = $digit;
                 }
                 sort($digits);
-                $excluded[count($digits)][implode('', $digits)] = true;
+                $patternsByLength[count($digits)][implode('', $digits)] = true;
             }
         }
         $subsets = [
@@ -117,27 +123,28 @@ class DynamicType2Service extends BaseService {
             3 => [[0,1,2],[0,1,3],[0,2,3],[1,2,3]],
             4 => [[0,1,2,3]],
         ];
-        $remaining = array_filter($codes, static function (string $code) use ($excluded, $subsets): bool {
+        $remaining = array_filter($codes, static function (string $code) use ($patternsByLength, $subsets, $include): bool {
             $digits = str_split(str_replace(',', '', $code));
             if (count($digits) !== 4) {
                 return false;
             }
             sort($digits);
-            foreach ($excluded as $length => $patterns) {
+            foreach ($patternsByLength as $length => $patterns) {
                 foreach ($subsets[$length] as $positions) {
                     $key = '';
                     foreach ($positions as $position) {
                         $key .= $digits[$position];
                     }
                     if (isset($patterns[$key])) {
-                        return false;
+                        return $include;
                     }
                 }
             }
-            return true;
+            return !$include;
         });
         NumCodeService::addBetDescRand($plan->id, $nextQihao,
-            '剔除'.$params['x'].'位最近'.$params['y'].'期全倒，共剔除'.(count($codes) - count($remaining)).'组');
+            ($include ? '取' : '过滤').$params['x'].'位最近'.$params['y'].'期全倒，'
+            .($include ? '共保留'.count($remaining) : '共剔除'.(count($codes) - count($remaining))).'组');
         return $remaining;
     }
 

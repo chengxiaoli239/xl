@@ -259,7 +259,7 @@ if (($types[54]['params'] ?? null) !== ['x' => '', 'y' => '']) {
 }
 if (!isset($types[54]) || $types[54]['playway'] !== [3]
     || !DynamicFilterService::hasStrictEmptyResultFilter([$reverse('2345')])
-    || DynamicType2Service::normalizePermutationParams(['x' => '2345， 135,531', 'y' => '30']) !== ['x' => '2345,135', 'y' => 30]) {
+    || DynamicType2Service::normalizePermutationParams(['x' => '2345， 135,531', 'y' => '30']) !== ['x' => '2345,135', 'y' => 30, 'mode' => 'exclude']) {
     throw new RuntimeException('全倒选项、中文逗号或位置去重不正确');
 }
 foreach ([['',''],['',1],['2345',''],['12345',1],['112',1],['0',1],['6',1],['12、45',1],['1,,3',1],['1',0],['1',10001],['1','1.5'],[[],1]] as [$x,$y]) {
@@ -269,10 +269,21 @@ foreach ([['',''],['',1],['2345',''],['12345',1],['112',1],['0',1],['6',1],['12�
     } catch (InvalidArgumentException $expected) {
     }
 }
+foreach (['', 'wrong', null, [], 1] as $mode) {
+    try {
+        DynamicType2Service::normalizePermutationParams(['x'=>'2345', 'y'=>1, 'mode'=>$mode]);
+        throw new RuntimeException('全倒非法取舍方式不应默认执行过滤');
+    } catch (InvalidArgumentException $expected) {
+    }
+}
 // 当前期 34598，前一期 94598。按数字次数做独立穷举，验证位置不固定且不跨期拼接。
 foreach ([['2345',1,['4598']], ['135',1,['358']], ['15',1,['38']], ['5',1,['8']],
     ['1234,2345',1,['3459','4598']], ['2345,135',1,['4598','358']], ['1234',2,['3459','9459']]] as [$x,$y,$patterns]) {
     $actual = DynamicType2Service::filterRecentPermutations($plan, compact('x','y'), $allFourDigitCodes, '20261212002', '20261212003');
+    $taken = DynamicType2Service::filterRecentPermutations($plan, compact('x','y') + ['mode'=>'include'], $allFourDigitCodes, '20261212002', '20261212003');
+    if ($actual !== DynamicType2Service::filterRecentPermutations($plan, compact('x','y') + ['mode'=>'exclude'], $allFourDigitCodes, '20261212002', '20261212003')) {
+        throw new RuntimeException('全倒旧计划与显式过滤结果不一致');
+    }
     foreach ($allFourDigitCodes as $index => $code) {
         $exclude = false;
         foreach ($patterns as $pattern) {
@@ -282,7 +293,7 @@ foreach ([['2345',1,['4598']], ['135',1,['358']], ['15',1,['38']], ['5',1,['8']]
             }
             $exclude = $exclude || $matches;
         }
-        if (isset($actual[$index]) === $exclude) {
+        if (isset($actual[$index]) === $exclude || isset($taken[$index]) !== $exclude) {
             throw new RuntimeException('全倒匹配错误：'.$x.' / '.$code);
         }
     }
@@ -392,6 +403,17 @@ if (BetService::getCodes(25, 1, json_encode($pairSettings), 1) !== '3,2,5,9@3,4,
     throw new RuntimeException('四定快选应排除对数并保留其余号码');
 }
 $reverseSettings = $importSettings + ['filter_dynamic_types2' => [$reverse('35')]];
+$takeSettings = $reverseSettings;
+$takeSettings['filter_dynamic_types2'][0]['params']['mode'] = 'include';
+if (BetService::getCodes(34, 1, json_encode($takeSettings), 1) !== '3,4,5,8'
+    || BetService::getCodes(25, 1, json_encode($takeSettings), 1) !== '3,4,5,8@3,8,5,9'
+    || BetService::getCodes(34, 0, json_encode($takeSettings), 1) !== '3,8,5,9') {
+    throw new RuntimeException('全倒取模式应仅保留最终候选中的匹配项');
+}
+$takeSettings['filter_dynamic_types2'][0]['params']['x'] = '2345';
+if (BetService::getCodes(34, 1, json_encode($takeSettings), 1) !== '') {
+    throw new RuntimeException('全倒取模式无匹配时不能恢复原号码');
+}
 if (!BetService::skipPermutationTask(json_encode($reverseSettings), '')
     || !BetService::skipPermutationTask($reverseSettings + ['bet_op_to_wp'=>'2'], '3,4,5,8')
     || BetService::skipPermutationTask($reverseSettings + ['bet_op_to_wp'=>1], '0,0,0,0')
