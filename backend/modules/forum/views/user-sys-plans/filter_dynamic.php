@@ -100,9 +100,6 @@ $dynamics = array_column(DynamicFilterService::DYNAMIC_FILTER_TYPES, null, 'type
                         </div>
                         <input type="hidden" name="UserSysPlans[filter_dynamic_types2][<?= $key ?>][label]" value="<?= Html::encode($definition['label']) ?>">
                         <?php foreach ($definition['params'] as $param => $default): ?>
-                            <?php if ($isPermutation): ?>
-                                <label style="margin:0" for="input_<?= (int)$key ?>_<?= $param ?>"><?= $param === 'x' ? '位置 x' : '期数 y' ?></label>
-                            <?php endif; ?>
                             <?= Html::textInput("UserSysPlans[filter_dynamic_types2][$key][params][$param]", $value['params'][$param] ?? $default, [
                                 'id' => 'input_'.$key.'_'.$param,
                                 'placeholder' => $param,
@@ -110,8 +107,8 @@ $dynamics = array_column(DynamicFilterService::DYNAMIC_FILTER_TYPES, null, 'type
                                 'data-filter-type' => (int)$definition['type'],
                                 'data-filter-param' => $param,
                                 'data-playway' => (int)$playway,
-                                'style' => ($isPermutation || in_array($definition['type'], [30, DynamicFilterService::MATCH_HISTORICAL_POSITIONS], true)) && $param === 'x'
-                                    ? 'width: 15ch; max-width: 100%' : ($isPermutation ? 'width: 7ch' : 'width: 40px'),
+                                'style' => in_array($definition['type'], [30, DynamicFilterService::MATCH_HISTORICAL_POSITIONS], true) && $param === 'x'
+                                    ? 'width: 15ch; max-width: 100%' : 'width: 40px',
                             ]) ?>
                             <?php if ((int)$definition['type'] === 30 && $param === 'x'): ?>
                                 <span class="filter-position-error" aria-live="polite" style="display:none;color:#b42318;width:100%"></span>

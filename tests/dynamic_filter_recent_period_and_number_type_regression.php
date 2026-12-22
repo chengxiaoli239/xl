@@ -254,12 +254,15 @@ $type = DynamicFilterService::MATCH_HISTORICAL_POSITIONS;
 $plan = (object)['id' => 1, 'lottery_type' => 8, 'playway' => 3, 'hz_Arr' => '{}'];
 $db->createCommand('ALTER TABLE lt_ssc_kj_data ADD COLUMN code5 INTEGER DEFAULT 8')->execute();
 $reverse = static fn ($x, $y = 1) => ['type' => '54', 'params' => ['x' => $x, 'y' => $y]];
+if (($types[54]['params'] ?? null) !== ['x' => '', 'y' => '']) {
+    throw new RuntimeException('全倒新建表单应留空位置和期数，不得预填示例');
+}
 if (!isset($types[54]) || $types[54]['playway'] !== [3]
     || !DynamicFilterService::hasStrictEmptyResultFilter([$reverse('2345')])
     || DynamicType2Service::normalizePermutationParams(['x' => '2345， 135,531', 'y' => '30']) !== ['x' => '2345,135', 'y' => 30]) {
     throw new RuntimeException('全倒选项、中文逗号或位置去重不正确');
 }
-foreach ([['',1],['12345',1],['112',1],['0',1],['6',1],['12、45',1],['1,,3',1],['1',0],['1',10001],['1','1.5'],[[],1]] as [$x,$y]) {
+foreach ([['',''],['',1],['2345',''],['12345',1],['112',1],['0',1],['6',1],['12、45',1],['1,,3',1],['1',0],['1',10001],['1','1.5'],[[],1]] as [$x,$y]) {
     try {
         DynamicType2Service::normalizePermutationParams(compact('x', 'y'));
         throw new RuntimeException('不应接受无效的全倒条件');
