@@ -21,8 +21,14 @@ class TzSystemUsersController extends Controller
 {
     public $enableCsrfValidation = false;
     public $TzSystemsUsers = [];
+    private $logOnly = false;
 
     public function init(){
+        // 日志单独鉴权，失败时不能回显原请求；其余业务沿用原有初始化流程。
+        if (trim((string)Yii::$app->requestedRoute, '/') === 'api/tz-system-users/push-err-log') {
+            $this->logOnly = true;
+            return;
+        }
         $isAdminRoute = in_array(Yii::$app->controller->route, ['admin/route/index', 'admin/route/index.html']);
         $post = \Yii::$app->request->post();
         $AUTH_ACCESS_TOKENS = TzSystemUsersService::getAuthAccessTokens();
@@ -31,6 +37,14 @@ class TzSystemUsersController extends Controller
             die(json_encode(['status'=>302, 'msg'=>'您无权限访问', 'data'=>$post], 320));
         }
         $this->TzSystemsUsers = TzSystemUsersService::getTzSystemsUsersByAccessToken($post['access_token']);
+    }
+
+    public function beforeAction($action)
+    {
+        if ($this->logOnly && $action->id !== 'push-err-log') {
+            throw new \yii\web\ForbiddenHttpException();
+        }
+        return parent::beforeAction($action);
     }
 
     /**
@@ -277,16 +291,18 @@ class TzSystemUsersController extends Controller
      * @return array|bool
      */
     public function actionPushErrLog(){
-        \Yii::$app->response->format = \yii\web\Response::FORMAT_JSON;
-        $post = \Yii::$app->request->post();
-        if(empty($post['access_token'])){
-            return ['status'=>301, 'msg'=>'缺少access_token参数'];
+        $response = Yii::$app->response;
+        $response->format = \yii\web\Response::FORMAT_JSON;
+        $response->headers->set('Cache-Control', 'private, no-store');
+        try {
+            $result = \backend\service\clients\ClientLogService::receive(Yii::$app->request);
+        } catch (\yii\web\BadRequestHttpException $e) {
+            $result = ['status' => 400, 'msg' => '请求格式错误'];
+        } catch (\Throwable $e) {
+            $result = ['status' => 503, 'msg' => '日志服务暂不可用'];
         }
-        $rst = ['status'=>200, 'msg'=>'接收成功'];
-
-        Tool_Common::log('/client_xy/'.__FUNCTION__, 'INFO', '错误日志记录成功', ['account'=>$this->TzSystemsUsers['username'], 'post'=>$post, 'rst'=>$rst]);
-
-        return $rst;
+        $response->statusCode = $result['status'];
+        return $result;
     }
 
     /**

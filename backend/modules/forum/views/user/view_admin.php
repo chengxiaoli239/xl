@@ -74,6 +74,7 @@ $credentialToggle = static function ($id) {
             <?php endif; ?>
             <span class="pull-right">
                 <?php if ($canEditSchemeLimits): ?>
+                    <?= Html::a('客户端日志', ['/forum/client-log/index'], ['class' => 'btn btn-sm btn-info']) ?>
                     <?= $this->render('_ai-settings-dialog') ?>
                 <?php endif; ?>
                 <?php $clientDownloadCompact = true; include dirname(__FILE__) . '/_client_download_links.php'; ?>
